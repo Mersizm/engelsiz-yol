@@ -286,7 +286,7 @@ $("bLayer").onclick=()=>{
   map.removeLayer(tileLayers[tileIdx]);
   tileIdx=(tileIdx+1)%tileLayers.length;
   tileLayers[tileIdx].addTo(map);
-  const names=["Esri Harita","CARTO Harita","OpenStreetMap"];
+  const names=["CARTO Harita","OpenStreetMap","Esri Harita"];
   $("pill").textContent="Görünüm: "+names[tileIdx];
 };
 
@@ -803,12 +803,31 @@ const inPilot=p=>p[0]>=PILOT.S&&p[0]<=PILOT.N&&p[1]>=PILOT.W&&p[1]<=PILOT.E;
 const map=L.map("map",{preferCanvas:true,minZoom:12,zoomControl:false,maxBounds:[[PILOT.S-0.02,PILOT.W-0.02],[PILOT.N+0.02,PILOT.E+0.02]]}).setView([40.352,27.977],15);
 
 const tileLayers=[
-  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Esri"}),
   L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OSM, © CARTO"}),
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"})
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}),
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Esri"})
 ];
-let tileIdx=0;
+let tileIdx=0, tileErr=0;
 tileLayers[0].addTo(map);
+tileLayers.forEach((tl,i)=>tl.on("tileerror",()=>{
+  if(i===tileIdx && ++tileErr>=4){
+    tileErr=0;
+    map.removeLayer(tileLayers[tileIdx]);
+    tileIdx=(tileIdx+1)%tileLayers.length;
+    tileLayers[tileIdx].addTo(map);
+  }
+}));
+setTimeout(()=>map.invalidateSize(),300);
+
+let myPos=null;
+function updateGps(center=false){
+  if(!navigator.geolocation)return;
+  navigator.geolocation.getCurrentPosition(p=>{
+    const q=[p.coords.latitude,p.coords.longitude];
+    if(inPilot(q)){myPos=q;if(center)map.setView(q,16)}
+  },()=>{});
+}
+updateGps(true);
 
 let myPos=null;
 function updateGps(center=false){
