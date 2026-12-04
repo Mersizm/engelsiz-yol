@@ -11,14 +11,13 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Engelsiz Yol – Bandırma</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--ink:#12355b;--ok:#1f8a5b;--warn:#c76a00;--bad:#b83227;--line:#d5dbe3}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
-#map{position:fixed;inset:0;z-index:1;background:#e9ecef}
+#map{position:fixed;top:0;left:0;right:0;bottom:0;z-index:1;background:#e9ecef}
 
-/* 1. EN ÜST: GOOGLE HARİTALAR TARZI KONUM GİRME ÇUBUĞU */
 #topSearch{
   position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;z-index:1002;
   display:flex;flex-direction:column;gap:6px
@@ -38,7 +37,6 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 #fromBar{display:none}
 #fromBar.open{display:flex}
 
-/* 2. ARAMA ÇUBUĞUNUN ALTINDA SAĞ-SOL KÜÇÜK BUTONLAR */
 #subControls{
   position:fixed;top:calc(68px + env(safe-area-inset-top));left:10px;right:10px;z-index:1001;
   display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none
@@ -57,7 +55,6 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
   border-radius:14px;pointer-events:auto;max-width:58%;text-align:center;margin-top:4px
 }
 
-/* AÇILIR KART (Engel seçimi / Rotalar / Bildirimler / Ayarlar) */
 #drawer{
   position:fixed;left:10px;right:10px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:1001;
   background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;
@@ -75,7 +72,6 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 .listItem{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .listItem:last-child{border-bottom:none}
 
-/* 3. EN ALT: TEK PARÇA 5'E BÖLÜNMÜŞ BUTON BARI */
 #bottomBar{
   position:fixed;left:0;right:0;bottom:0;z-index:1002;
   height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
@@ -92,7 +88,6 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 .tabBtn .tx{font-size:.7rem;font-weight:600}
 .tabBtn.active{color:var(--ink);background:#f0f4f9}
 
-/* HARİTA İKONLARI */
 .pin{font-size:18px;line-height:28px;text-align:center;background:#fff;border:2px solid var(--bad);border-radius:50%;width:32px;height:32px}
 .pin.osm{border:2px dashed #12355b}
 .pin.poi{border:2px solid var(--ok)}
@@ -103,7 +98,6 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 
 <div id="map"></div>
 
-<!-- 1. EN ÜST KONUM GİRME ÇUBUĞU -->
 <div id="topSearch">
   <form id="searchForm" class="gBar">
     <input id="to" placeholder="Nereye gitmek istiyorsun? (veya haritaya dokun)" autocomplete="off">
@@ -116,28 +110,20 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
   </div>
 </div>
 
-<!-- 2. ARAMA ÇUBUĞUNUN ALTINDA SAĞ-SOL KÜÇÜK BUTONLAR -->
 <div id="subControls">
-  <!-- Sol Küçük Butonlar -->
   <div class="sideCol">
     <button class="miniFab obs" id="bObsToggle" title="Engel Ekle / Çıkar">➕</button>
     <button class="miniFab" id="bQuickObs" title="Bulunduğum Yere Hızlı Engel">⚠️</button>
   </div>
-
-  <!-- Orta Durum Bilgisi -->
   <div id="pill">Bandırma haritası hazır</div>
-
-  <!-- Sağ Küçük Butonlar -->
   <div class="sideCol">
     <button class="miniFab" id="bLoc" title="Konumuma Git">📍</button>
     <button class="miniFab" id="bLayer" title="Harita Görünümü">🗺️</button>
   </div>
 </div>
 
-<!-- AÇILIR BİLGİ / KONTROL ÇEKMECESİ -->
 <div id="drawer"></div>
 
-<!-- 3. EN ALT: TEK PARÇA 5'E BÖLÜNMÜŞ BUTON -->
 <nav id="bottomBar" aria-label="Alt Menü">
   <button class="tabBtn active" id="tHome"><span class="ic">🏠</span><span class="tx">Ana Menü</span></button>
   <button class="tabBtn" id="tRoutes"><span class="ic">🧭</span><span class="tx">Rotalar</span></button>
@@ -148,7 +134,7 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 
 <input type="file" id="file" accept=".json,application/json" hidden>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const TYPES={
   merdiven:["Merdiven",10,"🪜",false],
@@ -177,634 +163,8 @@ const inPilot=p=>p[0]>=PILOT.S&&p[0]<=PILOT.N&&p[1]>=PILOT.W&&p[1]<=PILOT.E;
 const map=L.map("map",{preferCanvas:true,minZoom:12,zoomControl:false,maxBounds:[[PILOT.S-0.02,PILOT.W-0.02],[PILOT.N+0.02,PILOT.E+0.02]]}).setView([40.352,27.977],15);
 
 const tileLayers=[
-  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Esri"}),
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OSM, © CARTO"}),
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"})
-];
-let tileIdx=0;
-tileLayers[0].addTo(map);
-
-let myPos=null;
-function updateGps(center=false){
-  if(!navigator.geolocation)return;
-  navigator.geolocation.getCurrentPosition(p=>{
-    const q=[p.coords.latitude,p.coords.longitude];
-    if(inPilot(q)){myPos=q;if(center)map.setView(q,16)}
-  },()=>{});
-}
-updateGps(true);
-
-const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup();
-
-const POIS=[
-  {lat:40.3525,lng:27.9768,name:"Cumhuriyet Meydanı Engelsiz WC & Şarj",ic:"🚻"},
-  {lat:40.3541,lng:27.9715,name:"Bandırma İDO İskelesi Rampalı Giriş",ic:"⛴️"},
-  {lat:40.3489,lng:27.9812,name:"Bandırma Tren Garı Erişilebilir Geçiş",ic:"🚆"}
-];
-POIS.forEach(p=>{
-  L.marker([p.lat,p.lng],{icon:L.divIcon({className:"",html:'<div class="pin poi">'+p.ic+'</div>',iconSize:[32,32],iconAnchor:[16,16]})})
-   .bindPopup("<b>"+p.name+"</b>").addTo(poiLayer);
-});
-
-function drawObs(){
-  obsLayer.clearLayers();
-  obs.forEach((o,i)=>{
-    if(isExpired(o))return;
-    const t=TYPES[o.t]||TYPES.zemin;
-    const m=L.marker([o.lat,o.lng],{opacity:isDead(o)?.35:1,icon:L.divIcon({className:"",html:'<div class="pin">'+t[2]+'</div>',iconSize:[32,32],iconAnchor:[16,16]})});
-    const box=document.createElement("div");
-    box.innerHTML=`<b>${t[0]}</b>${o.temp?" <small>(4 saatlik)</small>":""}<br>Var: ${o.ok||0} · Yok: ${o.no||0}<br>`;
-    const mk=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.style.margin="6px 5px 0 0";b.onclick=()=>{fn();save();drawObs();map.closePopup()};box.appendChild(b)};
-    mk("Hâlâ var",()=>{o.ok=(o.ok||0)+1});
-    mk("Artık yok",()=>{o.no=(o.no||0)+1});
-    mk("Sil",()=>{obs.splice(i,1);$("pill").textContent="Engel silindi."});
-    m.bindPopup(box);m.addTo(obsLayer);
-    L.circle([o.lat,o.lng],{radius:RADIUS,color:isDead(o)?"#888":"#b83227",weight:1,fillOpacity:.08}).addTo(obsLayer);
-  });
-}
-drawObs();
-
-// --- ARAMA ÇUBUĞU KONTROLÜ ---
-$("to").addEventListener("focus",()=>{
-  $("fromBar").classList.add("open");
-  $("subControls").classList.add("shifted");
-});
-function closeFromBar(){
-  $("fromBar").classList.remove("open");
-  $("subControls").classList.remove("shifted");
-}
-
-// --- SAĞ-SOL KÜÇÜK BUTONLAR ---
-let mode="route", selectedObsType="merdiven", showPoi=false, voiceOn=true;
-const drawer=$("drawer");
-function openDrawer(html){drawer.innerHTML=html;drawer.classList.add("open")}
-function closeDrawer(){drawer.classList.remove("open")}
-
-// Sol Üst 1: Engel Ekle / Çıkar Modu
-$("bObsToggle").onclick=()=>{
-  if(mode==="obs"){
-    mode="route";$("bObsToggle").classList.remove("active");$("bObsToggle").textContent="➕";
-    closeDrawer();$("pill").textContent="Rota moduna geçildi.";
-    return;
-  }
-  mode="obs";$("bObsToggle").classList.add("active");$("bObsToggle").textContent="✕";
-  let opts="";
-  for(const k in TYPES){
-    if(k==="uygunsuz")continue;
-    opts+=`<option value="${k}" ${k===selectedObsType?"selected":""}>${TYPES[k][2]} ${TYPES[k][0]}</option>`;
-  }
-  openDrawer(`
-    <h4>➕ Engel Ekle / Çıkar</h4>
-    <div style="font-size:.82rem;margin-bottom:6px">Engel türünü seçip haritaya dokun. Silmek için mevcut engele dokun:</div>
-    <select id="obsSel" class="dSel">${opts}</select>
-  `);
-  $("obsSel").onchange=e=>{selectedObsType=e.target.value};
-  $("pill").textContent="Haritaya dokunarak engel ekle";
-};
-
-// Sol Üst 2: Bulunduğum Yere Hızlı Engel Ekle
-$("bQuickObs").onclick=()=>{
-  if(!myPos){$("pill").textContent="Konum bekleniyor, önce 📍 bas.";updateGps(false);return}
-  obs.push({lat:myPos[0],lng:myPos[1],t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
-  save();drawObs();
-  $("pill").textContent="Konumuna "+TYPES[selectedObsType][0]+" eklendi!";
-};
-
-// Sağ Üst 1: Konumuma Git
-$("bLoc").onclick=()=>{
-  $("pill").textContent="Konum alınıyor…";
-  if(!navigator.geolocation){$("pill").textContent="Konum kapalı.";return}
-  navigator.geolocation.getCurrentPosition(p=>{
-    const q=[p.coords.latitude,p.coords.longitude];
-    if(!inPilot(q)){$("pill").textContent="Bandırma dışındasın.";return}
-    myPos=q;map.setView(q,16);$("pill").textContent="Konumuna gidildi.";
-  },()=>{$("pill").textContent="Konum alınamadı."});
-};
-
-// Sağ Üst 2: Harita Altlığı Değiştir
-$("bLayer").onclick=()=>{
-  map.removeLayer(tileLayers[tileIdx]);
-  tileIdx=(tileIdx+1)%tileLayers.length;
-  tileLayers[tileIdx].addTo(map);
-  const names=["CARTO Harita","OpenStreetMap","Esri Harita"];
-  $("pill").textContent="Görünüm: "+names[tileIdx];
-};
-
-$("bUseGps").onclick=()=>{
-  $("from").value="";$("from").placeholder="Başlangıç: Mevcut Konumum";
-  updateGps(true);$("pill").textContent="Başlangıç konumun seçildi.";
-};
-
-// --- EN ALT 5'Lİ TEK PARÇA BUTON BARI ---
-function setTab(id){
-  document.querySelectorAll(".tabBtn").forEach(b=>b.classList.remove("active"));
-  $(id).classList.add("active");
-}
-
-// 1. Ana Menü
-$("tHome").onclick=()=>{
-  setTab("tHome");closeDrawer();closeFromBar();
-  if(mode==="obs"){mode="route";$("bObsToggle").classList.remove("active");$("bObsToggle").textContent="➕"}
-  map.setView(myPos||[40.352,27.977],15);
-  $("pill").textContent="Ana ekran · Bandırma";
-};
-
-// 2. Hazır Rotalar (Uydurulan kullanışlı özellik 1)
-$("tRoutes").onclick=()=>{
-  setTab("tRoutes");
-  openDrawer(`
-    <h4>🧭 Hızlı Erişilebilir Rotalar</h4>
-    <div style="font-size:.82rem;margin-bottom:6px">Mevcut konumundan tek dokunuşla engelsiz rota oluştur:</div>
-    <button class="dBtn pri" onclick="goPreset(40.3525,27.9768,'Cumhuriyet Meydanı')">🏛️ Cumhuriyet Meydanı</button>
-    <button class="dBtn pri" onclick="goPreset(40.3541,27.9715,'İDO İskelesi')">⛴️ İDO İskelesi</button>
-    <button class="dBtn pri" onclick="goPreset(40.3489,27.9812,'Tren Garı')">🚆 Tren Garı</button>
-    <button class="dBtn pri" onclick="goPreset(40.3365,27.9535,'Bandırma Onyedi Eylül Üni.')">🎓 Üniversite</button>
-  `);
-};
-window.goPreset=(lat,lng,name)=>{
-  const start=myPos||[40.352,27.977];
-  pts=[start,[lat,lng]];
-  routeLayer.clearLayers();mark(0,pts[0]);mark(1,pts[1]);
-  $("to").value=name;$("bClear").style.display="flex";
-  closeDrawer();setTab("tHome");findRoute();
-};
-
-// 3. Erişilebilir Noktalar (Uydurulan kullanışlı özellik 2)
-$("tPoi").onclick=()=>{
-  setTab("tPoi");
-  showPoi=!showPoi;
-  if(showPoi){
-    poiLayer.addTo(map);
-    openDrawer(`<h4>♿ Erişilebilir Noktalar Açık</h4><div style="font-size:.85rem">Haritada yeşil ikonlarla engelli tuvaleti, akülü sandalye şarj noktası ve rampalı girişler gösteriliyor.</div>`);
-  }else{
-    map.removeLayer(poiLayer);closeDrawer();
-    $("pill").textContent="Erişilebilir noktalar gizlendi.";
-  }
-};
-
-// 4. Engeller Listesi (Uydurulan kullanışlı özellik 3)
-$("tFeed").onclick=()=>{
-  setTab("tFeed");
-  const activeObs=obs.filter(o=>!isDead(o));
-  if(!activeObs.length){
-    openDrawer(`<h4>📋 Bildirilen Engeller</h4><div style="font-size:.85rem">Henüz kullanıcı tarafından eklenmiş aktif engel yok. Sol üstteki ➕ butonuyla ekleyebilirsin.</div>`);
-    return;
-  }
-  let list=activeObs.slice().reverse().map((o,idx)=>{
-    const t=TYPES[o.t]||TYPES.zemin;
-    return `<div class="listItem">
-      <span>${t[2]} <b>${t[0]}</b> <small>(Var: ${o.ok||0})</small></span>
-      <button class="dBtn" onclick="map.setView([${o.lat},${o.lng}],18);closeDrawer()">Göster</button>
-    </div>`;
-  }).join("");
-  openDrawer(`<h4>📋 Son Eklenen Engeller (${activeObs.length})</h4>${list}`);
-};
-
-// 5. Ayarlar
-$("tSet").onclick=()=>{
-  setTab("tSet");
-  openDrawer(`
-    <h4>⚙️ Ayarlar</h4>
-    <button class="dBtn" id="bVoice">${voiceOn?"🔊 Sesli Tarif: Açık":"🔇 Sesli Tarif: Kapalı"}</button>
-    <button class="dBtn" id="bExp">⬇️ Engelleri İndir</button>
-    <button class="dBtn" id="bImp">⬆️ Engelleri Yükle</button>
-    <button class="dBtn bad" id="bWipe">🗑️ Kendi Engellerimi Sil</button>
-  `);
-  $("bVoice").onclick=()=>{voiceOn=!voiceOn;$("tSet").click()};
-  $("bExp").onclick=()=>{
-    const a=document.createElement("a");
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(obs,null,1)],{type:"application/json"}));
-    a.download="engeller.json";a.click();
-  };
-  $("bImp").onclick=()=>$("file").click();
-  $("bWipe").onclick=()=>{obs=[];save();drawObs();$("pill").textContent="Kayıtlı engeller temizlendi.";closeDrawer()};
-};
-
-// --- HARİTA DOKUNMA & ROTA ---
-let pts=[];
-function mark(i,p){
-  L.marker(p,{icon:L.divIcon({className:"",html:'<div class="ab">'+(i===0?"A":"B")+"</div>",iconSize:[28,28],iconAnchor:[14,14]})}).addTo(routeLayer);
-}
-
-map.on("click",e=>{
-  if(mode==="obs"){
-    obs.push({lat:e.latlng.lat,lng:e.latlng.lng,t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
-    save();drawObs();
-    $("pill").textContent=TYPES[selectedObsType][0]+" eklendi.";
-    return;
-  }
-  closeDrawer();
-  if(pts.length>=2){pts=[];routeLayer.clearLayers()}
-  if(pts.length===0 && myPos){
-    pts=[myPos,[e.latlng.lat,e.latlng.lng]];
-    routeLayer.clearLayers();mark(0,pts[0]);mark(1,pts[1]);
-    $("to").value="Haritadan seçilen hedef";$("bClear").style.display="flex";
-    findRoute();return;
-  }
-  pts.push([e.latlng.lat,e.latlng.lng]);
-  mark(pts.length-1,pts[pts.length-1]);
-  if(pts.length===1){
-    $("from").value="Haritadan başlangıç";$("bClear").style.display="flex";
-    $("pill").textContent="Şimdi varış noktasına dokun.";
-  }else{
-    $("to").value="Haritadan hedef";findRoute();
-  }
-});
-
-async function geocode(q){
-  const vb=[PILOT.W,PILOT.N,PILOT.E,PILOT.S].join(",");
-  const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&countrycodes=tr&bounded=1&viewbox="+vb+"&q="+encodeURIComponent(q));
-  const j=await r.json();
-  return j.length?[parseFloat(j[0].lat),parseFloat(j[0].lon)]:null;
-}
-
-$("searchForm").onsubmit=async e=>{
-  e.preventDefault();
-  const toVal=$("to").value.trim(), fromVal=$("from").value.trim();
-  if(!toVal){$("pill").textContent="Gideceğin yeri yaz.";return}
-  $("pill").textContent="Rota aranıyor…";
-  try{
-    let a=myPos;
-    if(fromVal && fromVal!=="Haritadan başlangıç")a=await geocode(fromVal);
-    else if(!a)a=[40.352,27.977];
-    const b=await geocode(toVal);
-    if(!a||!b){$("pill").textContent="Adres Bandırma içinde bulunamadı.";return}
-    pts=[a,b];routeLayer.clearLayers();mark(0,a);mark(1,b);
-    closeFromBar();$("bClear").style.display="flex";
-    findRoute();
-  }catch(err){$("pill").textContent="Bağlantı hatası."}
-};
-
-$("bClear").onclick=()=>{
-  pts=[];$("to").value="";$("from").value="";routeLayer.clearLayers();closeDrawer();
-  $("bClear").style.display="none";closeFromBar();
-  $("pill").textContent="Rota temizlendi.";
-};
-
-$("file").onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{
-    const arr=JSON.parse(await f.text());
-    obs.push(...arr.filter(o=>typeof o.lat==="number"&&typeof o.lng==="number"&&TYPES[o.t]));
-    save();drawObs();$("pill").textContent="Engeller yüklendi.";
-  }catch(err){$("pill").textContent="Dosya okunamadı."}
-  e.target.value="";
-};
-
-// --- GEOMETRİ & OSM ---
-const M=111320;
-function ptSeg(p,a,b,k){
-  const px=p[1]*k,py=p[0]*M, ax=a[0]*k,ay=a[1]*M, bx=b[0]*k,by=b[1]*M;
-  const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;
-  let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=Math.max(0,Math.min(1,t));
-  return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
-}
-function hitsOf(coords){
-  const out=[];
-  for(const o of obs.concat(osmObs)){
-    if(isDead(o))continue;
-    const k=M*Math.cos(o.lat*Math.PI/180);
-    const P=o.pts||[[o.lat,o.lng]];
-    for(const p of P){
-      let hit=false;
-      for(let i=0;i<coords.length-1;i++)if(ptSeg(p,coords[i],coords[i+1],k)<=RADIUS){hit=true;break}
-      if(hit){out.push(o);break}
-    }
-  }
-  return out;
-}
-
-const osmObs=[], osmIds=new Set();
-const osmLayer=L.layerGroup().addTo(map);
-function classify(t){
-  if(t.highway==="steps")return (t.wheelchair==="yes"||t["ramp:wheelchair"]==="yes")?null:"merdiven";
-  if(t.wheelchair==="no"&&t.highway)return "uygunsuz";
-  if(t.barrier&&/^(step|stile|turnstile|kissing_gate|cycle_barrier|chicane)$/.test(t.barrier))return "dar";
-  if(t.kerb==="raised")return "bordur";
-  if(t.incline){const m=String(t.incline).match(/(-?\d+(?:\.\d+)?)\s*%/);if(m&&Math.abs(+m[1])>=8)return "egim"}
-  if(/^(bad|very_bad|horrible|very_horrible|impassable)$/.test(t.smoothness||""))return "zemin";
-  if(/^(unpaved|gravel|fine_gravel|dirt|ground|earth|sand|mud|grass|cobblestone|sett|pebblestone|compacted)$/.test(t.surface||""))return "zemin";
-  return null;
-}
-function densify(a){
-  const out=[a[0]];
-  for(let i=1;i<a.length;i++){
-    const [y0,x0]=a[i-1],[y1,x1]=a[i];
-    const d=Math.hypot((y1-y0)*M,(x1-x0)*M*Math.cos(y0*Math.PI/180));
-    const n=Math.max(1,Math.ceil(d/10));
-    for(let j=1;j<=n;j++)out.push([y0+(y1-y0)*j/n,x0+(x1-x0)*j/n]);
-  }
-  return out;
-}
-function toObs(el){
-  const t=el.tags||{};const c=classify(t);if(!c)return null;
-  let pts=null,lat,lng;
-  if(el.type==="node"){lat=el.lat;lng=el.lon}
-  else if(el.geometry&&el.geometry.length){
-    pts=densify(el.geometry.map(g=>[g.lat,g.lon]));
-    const m=pts[Math.floor(pts.length/2)];lat=m[0];lng=m[1];
-  } else return null;
-  return {id:el.type+el.id,src:"osm",t:c,lat,lng,pts};
-}
-function overpassQuery(S,W,N,E){
-  const b="("+[S,W,N,E].map(v=>v.toFixed(5)).join(",")+")";
-  const hw='["highway"~"^(footway|path|pedestrian|living_street|residential|service|track|cycleway|unclassified|tertiary|secondary|primary)$"]';
-  return "[out:json][timeout:60];("+
-    'way["highway"="steps"]'+b+";"+'node["kerb"="raised"]'+b+";"+'way["highway"]["wheelchair"="no"]'+b+";"+
-    'node["barrier"~"^(step|stile|turnstile|kissing_gate|cycle_barrier|chicane)$"]'+b+";"+
-    "way"+hw+'["surface"~"^(unpaved|gravel|fine_gravel|dirt|ground|earth|sand|mud|grass|cobblestone|sett|pebblestone|compacted)$"]'+b+";"+
-    'way["highway"]["smoothness"~"^(bad|very_bad|horrible|very_horrible|impassable)$"]'+b+";"+
-    'way["highway"]["incline"]'+b+";);out geom'+b+";";
-}
-async function overpass(q,ms=30000){
-  for(const u of ["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"]){
-    try{
-      const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"content-type":"application/x-www-form-urlencoded"},signal:AbortSignal.timeout(ms)});
-      if(r.ok)return await r.json();
-    }catch(e){}
-  }
-  throw new Error("Bağlantı hatası");
-}
-function drawOSM(){
-  osmLayer.clearLayers();
-  osmObs.forEach(o=>{
-    const t=TYPES[o.t];
-    if(o.pts)L.polyline(o.pts,{color:"#c76a00",weight:5,opacity:.6}).addTo(osmLayer);
-    L.marker([o.lat,o.lng],{icon:L.divIcon({className:"",html:'<div class="pin osm">'+t[2]+"</div>",iconSize:[32,32],iconAnchor:[16,16]})})
-     .bindPopup("<b>"+t[0]+"</b><br>Kaynak: OpenStreetMap").addTo(osmLayer);
-  });
-}
-function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("engelsiz",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function kvGet(k){try{const d=await idb();return await new Promise(res=>{const q=d.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}}
-async function kvSet(k,v){try{const d=await idb();await new Promise(res=>{const t=d.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}
-
-async function preloadPilot(){
-  const N=4,dS=(PILOT.N-PILOT.S)/N,dW=(PILOT.E-PILOT.W)/N,cy=(PILOT.S+PILOT.N)/2,cx=(PILOT.W+PILOT.E)/2;
-  const tiles=[];
-  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
-    const S=PILOT.S+i*dS,W=PILOT.W+j*dW;
-    tiles.push({k:"engel1:"+i+"-"+j,b:[S,W,S+dS,W+dW],d:Math.hypot(S+dS/2-cy,W+dW/2-cx)});
-  }
-  tiles.sort((a,b)=>a.d-b.d);
-  for(const t of tiles){
-    let list=await kvGet(t.k);
-    if(!list){
-      try{
-        const j=await overpass(overpassQuery(...t.b),60000);
-        list=[];for(const el of j.elements||[]){const o=toObs(el);if(o)list.push(o)}
-        kvSet(t.k,list);
-      }catch(e){continue}
-    }
-    for(const o of list)if(!osmIds.has(o.id)){osmIds.add(o.id);osmObs.push(o)}
-    drawOSM();
-    $("pill").textContent=`Bandırma: ${osmObs.length} engel yüklü`;
-  }
-}
-preloadPilot();
-
-async function osrm(points){
-  const c=points.map(p=>p[1]+","+p[0]).join(";");
-  const url="https://routing.openstreetmap.de/routed-foot/route/v1/foot/"+c+"?alternatives=true&geometries=geojson&overview=full";
-  const r=await fetch(url);const j=await r.json();
-  return j.routes||[];
-}
-function speak(txt){
-  if(!voiceOn || !("speechSynthesis" in window))return;
-  window.speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(txt);u.lang="tr-TR";
-  window.speechSynthesis.speak(u);
-}
-async function findRoute(){
-  $("pill").textContent="Rota hesaplanıyor…";
-  try{
-    const [A,B]=pts;
-    if(map.distance(A,B)<30){$("pill").textContent="Noktalar çok yakın.";return}
-    const base=await osrm([A,B]);
-    if(!base.length){$("pill").textContent="Rota bulunamadı.";return}
-    let cands=[...base];
-    const shortest=base[0];
-    const sh=hitsOf(shortest.geometry.coordinates);
-    if(sh.length){
-      const vx=B[1]-A[1],vy=B[0]-A[0],n=Math.hypot(vx,vy)||1,off=0.0007;
-      for(const o of sh.slice(0,4)){
-        for(const s of [1,-1]){
-          try{cands.push(...(await osrm([A,[o.lat+s*(vx/n)*off,o.lng-s*(vy/n)*off],B])).slice(0,1))}catch(e){}
-        }
-      }
-    }
-    const scored=cands.map(r=>{
-      const h=hitsOf(r.geometry.coordinates);
-      const pen=h.reduce((s,o)=>s+TYPES[o.t][1]*PENALTY*weight(o),0);
-      return {r,h,score:r.distance+pen};
-    }).sort((a,b)=>a.score-b.score);
-    show(shortest,sh,scored[0]);
-  }catch(e){$("pill").textContent="Rota servisine ulaşılamadı."}
-}
-function show(shortest,shHits,best){
-  routeLayer.eachLayer(l=>{if(l instanceof L.Polyline)routeLayer.removeLayer(l)});
-  const ll=r=>r.geometry.coordinates.map(c=>[c[1],c[0]]);
-  const same=best.r===shortest;
-  if(!same)L.polyline(ll(shortest),{color:"#777",weight:4,dashArray:"6 8"}).addTo(routeLayer);
-  const col=best.h.length?"#c76a00":"#1f8a5b";
-  const line=L.polyline(ll(best.r),{color:col,weight:7}).addTo(routeLayer);
-  map.fitBounds(line.getBounds(),{padding:[70,90]});
-
-  const km=m=>m>=1000?(m/1000).toFixed(2)+" km":Math.round(m)+" m";
-  const min=Math.max(1,Math.round(best.r.distance/SPEED/60));
-  const names=h=>[...new Set(h.map(o=>TYPES[o.t][0].toLowerCase()))].join(", ");
-  let summary=`Önerilen rota ${km(best.r.distance)}, yaklaşık ${min} dakika. `;
-  if(!shHits.length&&!best.h.length)summary+="Engel görünmüyor.";
-  else if(!best.h.length&&!same)summary+=`En kısa yoldaki ${shHits.length} engelden (${names(shHits)}) kaçınıldı.`;
-  else if(best.h.length)summary+=`Dikkat: Rotada ${best.h.length} engel kaldı (${names(best.h)}).`;
-
-  $("pill").textContent=`${km(best.r.distance)} · ~${min} dk`;
-  openDrawer(`<h4>🧭 ${km(best.r.distance)} · ~${min} dk</h4><div>${summary}</div>`);
-  speak(summary);
-}
-if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-</script>
-</body>
-</html><!DOCTYPE html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#12355b">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Engelsiz Yol">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<title>Engelsiz Yol – Bandırma</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<style>
-:root{--ink:#12355b;--ok:#1f8a5b;--warn:#c76a00;--bad:#b83227;--line:#d5dbe3}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
-#map{position:fixed;inset:0;z-index:1;background:#e9ecef}
-
-/* 1. EN ÜST: GOOGLE HARİTALAR TARZI KONUM GİRME ÇUBUĞU */
-#topSearch{
-  position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;z-index:1002;
-  display:flex;flex-direction:column;gap:6px
-}
-.gBar{
-  display:flex;align-items:center;gap:6px;background:#fff;border-radius:26px;
-  padding:4px 8px 4px 14px;box-shadow:0 3px 14px rgba(0,0,0,.18);border:1px solid var(--line)
-}
-.gBar input{
-  flex:1;min-width:0;height:40px;border:none;outline:none;font:inherit;font-size:.95rem;background:transparent;color:var(--ink)
-}
-.gBar button{
-  width:36px;height:36px;border-radius:50%;border:none;background:var(--ink);color:#fff;
-  font-size:.95rem;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0
-}
-.gBar button.clr{background:#eef2f7;color:var(--ink);display:none}
-#fromBar{display:none}
-#fromBar.open{display:flex}
-
-/* 2. ARAMA ÇUBUĞUNUN ALTINDA SAĞ-SOL KÜÇÜK BUTONLAR */
-#subControls{
-  position:fixed;top:calc(68px + env(safe-area-inset-top));left:10px;right:10px;z-index:1001;
-  display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none
-}
-#subControls.shifted{top:calc(122px + env(safe-area-inset-top))}
-.sideCol{display:flex;flex-direction:column;gap:8px;pointer-events:auto}
-.miniFab{
-  width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);
-  font-size:1.1rem;box-shadow:0 2px 8px rgba(0,0,0,.2);cursor:pointer;
-  display:flex;align-items:center;justify-content:center
-}
-.miniFab.obs{background:var(--bad);color:#fff;border:none}
-.miniFab.obs.active{background:var(--ink)}
-#pill{
-  background:rgba(18,53,91,.88);color:#fff;font-size:.75rem;padding:4px 10px;
-  border-radius:14px;pointer-events:auto;max-width:58%;text-align:center;margin-top:4px
-}
-
-/* AÇILIR KART (Engel seçimi / Rotalar / Bildirimler / Ayarlar) */
-#drawer{
-  position:fixed;left:10px;right:10px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:1001;
-  background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;
-  box-shadow:0 4px 18px rgba(0,0,0,.2);display:none;max-height:44vh;overflow-y:auto;font-size:.9rem
-}
-#drawer.open{display:block}
-#drawer h4{margin:0 0 8px;font-size:.95rem}
-.dBtn{
-  font:inherit;min-height:38px;border-radius:10px;border:1px solid var(--line);
-  background:#eef2f7;color:var(--ink);padding:0 12px;cursor:pointer;margin:4px 4px 0 0
-}
-.dBtn.pri{background:var(--ink);color:#fff;border:none}
-.dBtn.bad{background:var(--bad);color:#fff;border:none}
-select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--ink);padding:0 10px;width:100%;background:#fff;color:var(--ink)}
-.listItem{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
-.listItem:last-child{border-bottom:none}
-
-/* 3. EN ALT: TEK PARÇA 5'E BÖLÜNMÜŞ BUTON BARI */
-#bottomBar{
-  position:fixed;left:0;right:0;bottom:0;z-index:1002;
-  height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
-  background:#fff;border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.1);
-  display:grid;grid-template-columns:repeat(5,1fr)
-}
-.tabBtn{
-  border:none;border-right:1px solid #edf0f5;background:#fff;color:#5a6b82;font:inherit;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  cursor:pointer;padding:4px 0
-}
-.tabBtn:last-child{border-right:none}
-.tabBtn .ic{font-size:1.2rem;line-height:1}
-.tabBtn .tx{font-size:.7rem;font-weight:600}
-.tabBtn.active{color:var(--ink);background:#f0f4f9}
-
-/* HARİTA İKONLARI */
-.pin{font-size:18px;line-height:28px;text-align:center;background:#fff;border:2px solid var(--bad);border-radius:50%;width:32px;height:32px}
-.pin.osm{border:2px dashed #12355b}
-.pin.poi{border:2px solid var(--ok)}
-.ab{font-weight:700;color:#fff;background:var(--ink);border-radius:50%;width:28px;height:28px;line-height:28px;text-align:center;font-size:.82rem}
-</style>
-</head>
-<body>
-
-<div id="map"></div>
-
-<!-- 1. EN ÜST KONUM GİRME ÇUBUĞU -->
-<div id="topSearch">
-  <form id="searchForm" class="gBar">
-    <input id="to" placeholder="Nereye gitmek istiyorsun? (veya haritaya dokun)" autocomplete="off">
-    <button type="button" id="bClear" class="clr" title="Temizle">✕</button>
-    <button type="submit" id="bGo" title="Rota Bul">🔍</button>
-  </form>
-  <div id="fromBar" class="gBar">
-    <input id="from" placeholder="Başlangıç: Mevcut Konumum" autocomplete="off">
-    <button type="button" id="bUseGps" title="Mevcut Konumum">📍</button>
-  </div>
-</div>
-
-<!-- 2. ARAMA ÇUBUĞUNUN ALTINDA SAĞ-SOL KÜÇÜK BUTONLAR -->
-<div id="subControls">
-  <!-- Sol Küçük Butonlar -->
-  <div class="sideCol">
-    <button class="miniFab obs" id="bObsToggle" title="Engel Ekle / Çıkar">➕</button>
-    <button class="miniFab" id="bQuickObs" title="Bulunduğum Yere Hızlı Engel">⚠️</button>
-  </div>
-
-  <!-- Orta Durum Bilgisi -->
-  <div id="pill">Bandırma haritası hazır</div>
-
-  <!-- Sağ Küçük Butonlar -->
-  <div class="sideCol">
-    <button class="miniFab" id="bLoc" title="Konumuma Git">📍</button>
-    <button class="miniFab" id="bLayer" title="Harita Görünümü">🗺️</button>
-  </div>
-</div>
-
-<!-- AÇILIR BİLGİ / KONTROL ÇEKMECESİ -->
-<div id="drawer"></div>
-
-<!-- 3. EN ALT: TEK PARÇA 5'E BÖLÜNMÜŞ BUTON -->
-<nav id="bottomBar" aria-label="Alt Menü">
-  <button class="tabBtn active" id="tHome"><span class="ic">🏠</span><span class="tx">Ana Menü</span></button>
-  <button class="tabBtn" id="tRoutes"><span class="ic">🧭</span><span class="tx">Rotalar</span></button>
-  <button class="tabBtn" id="tPoi"><span class="ic">♿</span><span class="tx">Noktalar</span></button>
-  <button class="tabBtn" id="tFeed"><span class="ic">📋</span><span class="tx">Engeller</span></button>
-  <button class="tabBtn" id="tSet"><span class="ic">⚙️</span><span class="tx">Ayarlar</span></button>
-</nav>
-
-<input type="file" id="file" accept=".json,application/json" hidden>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script>
-const TYPES={
-  merdiven:["Merdiven",10,"🪜",false],
-  rampa:["Rampa yok",8,"⛔",false],
-  bordur:["Yüksek bordür",7,"⬆️",false],
-  park:["Hatalı park (4 saatlik)",8,"🚗",true],
-  dar:["Dar geçit",7,"↔️",false],
-  kaldirim:["Kaldırım yok",6,"🚧",false],
-  egim:["Dik eğim",6,"⛰️",false],
-  zemin:["Bozuk zemin",4,"🕳️",false],
-  uygunsuz:["Erişilemez yol",9,"🚫",false]
-};
-const RADIUS=25, PENALTY=60, SPEED=1.1, TEMP_MS=4*60*60*1000;
-const $=id=>document.getElementById(id);
-
-const isExpired=o=>o.temp && o.ts && (Date.now()-o.ts > TEMP_MS);
-const isDead=o=>isExpired(o) || ((o.no||0)-(o.ok||0)>=2);
-const weight=o=>0.5+((o.ok||0)+1)/((o.ok||0)+(o.no||0)+2);
-
-let obs=[];
-try{obs=JSON.parse(localStorage.getItem("engeller")||"[]").filter(o=>!isExpired(o))}catch(e){}
-const save=()=>{try{localStorage.setItem("engeller",JSON.stringify(obs.filter(o=>!isExpired(o))))}catch(e){}};
-
-const PILOT={S:40.31,W:27.92,N:40.40,E:28.04};
-const inPilot=p=>p[0]>=PILOT.S&&p[0]<=PILOT.N&&p[1]>=PILOT.W&&p[1]<=PILOT.E;
-const map=L.map("map",{preferCanvas:true,minZoom:12,zoomControl:false,maxBounds:[[PILOT.S-0.02,PILOT.W-0.02],[PILOT.N+0.02,PILOT.E+0.02]]}).setView([40.352,27.977],15);
-
-const tileLayers=[
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OSM, © CARTO"}),
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}),
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OSM, © CARTO"}),
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Esri"})
 ];
 let tileIdx=0, tileErr=0;
@@ -829,16 +189,6 @@ function updateGps(center=false){
 }
 updateGps(true);
 
-let myPos=null;
-function updateGps(center=false){
-  if(!navigator.geolocation)return;
-  navigator.geolocation.getCurrentPosition(p=>{
-    const q=[p.coords.latitude,p.coords.longitude];
-    if(inPilot(q)){myPos=q;if(center)map.setView(q,16)}
-  },()=>{});
-}
-updateGps(true);
-
 const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup();
 
 const POIS=[
@@ -869,7 +219,6 @@ function drawObs(){
 }
 drawObs();
 
-// --- ARAMA ÇUBUĞU KONTROLÜ ---
 $("to").addEventListener("focus",()=>{
   $("fromBar").classList.add("open");
   $("subControls").classList.add("shifted");
@@ -879,13 +228,11 @@ function closeFromBar(){
   $("subControls").classList.remove("shifted");
 }
 
-// --- SAĞ-SOL KÜÇÜK BUTONLAR ---
 let mode="route", selectedObsType="merdiven", showPoi=false, voiceOn=true;
 const drawer=$("drawer");
 function openDrawer(html){drawer.innerHTML=html;drawer.classList.add("open")}
 function closeDrawer(){drawer.classList.remove("open")}
 
-// Sol Üst 1: Engel Ekle / Çıkar Modu
 $("bObsToggle").onclick=()=>{
   if(mode==="obs"){
     mode="route";$("bObsToggle").classList.remove("active");$("bObsToggle").textContent="➕";
@@ -907,7 +254,6 @@ $("bObsToggle").onclick=()=>{
   $("pill").textContent="Haritaya dokunarak engel ekle";
 };
 
-// Sol Üst 2: Bulunduğum Yere Hızlı Engel Ekle
 $("bQuickObs").onclick=()=>{
   if(!myPos){$("pill").textContent="Konum bekleniyor, önce 📍 bas.";updateGps(false);return}
   obs.push({lat:myPos[0],lng:myPos[1],t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
@@ -915,7 +261,6 @@ $("bQuickObs").onclick=()=>{
   $("pill").textContent="Konumuna "+TYPES[selectedObsType][0]+" eklendi!";
 };
 
-// Sağ Üst 1: Konumuma Git
 $("bLoc").onclick=()=>{
   $("pill").textContent="Konum alınıyor…";
   if(!navigator.geolocation){$("pill").textContent="Konum kapalı.";return}
@@ -926,12 +271,11 @@ $("bLoc").onclick=()=>{
   },()=>{$("pill").textContent="Konum alınamadı."});
 };
 
-// Sağ Üst 2: Harita Altlığı Değiştir
 $("bLayer").onclick=()=>{
   map.removeLayer(tileLayers[tileIdx]);
   tileIdx=(tileIdx+1)%tileLayers.length;
   tileLayers[tileIdx].addTo(map);
-  const names=["Esri Harita","CARTO Harita","OpenStreetMap"];
+  const names=["OpenStreetMap","CARTO Harita","Esri Harita"];
   $("pill").textContent="Görünüm: "+names[tileIdx];
 };
 
@@ -940,13 +284,11 @@ $("bUseGps").onclick=()=>{
   updateGps(true);$("pill").textContent="Başlangıç konumun seçildi.";
 };
 
-// --- EN ALT 5'Lİ TEK PARÇA BUTON BARI ---
 function setTab(id){
   document.querySelectorAll(".tabBtn").forEach(b=>b.classList.remove("active"));
   $(id).classList.add("active");
 }
 
-// 1. Ana Menü
 $("tHome").onclick=()=>{
   setTab("tHome");closeDrawer();closeFromBar();
   if(mode==="obs"){mode="route";$("bObsToggle").classList.remove("active");$("bObsToggle").textContent="➕"}
@@ -954,7 +296,6 @@ $("tHome").onclick=()=>{
   $("pill").textContent="Ana ekran · Bandırma";
 };
 
-// 2. Hazır Rotalar (Uydurulan kullanışlı özellik 1)
 $("tRoutes").onclick=()=>{
   setTab("tRoutes");
   openDrawer(`
@@ -974,7 +315,6 @@ window.goPreset=(lat,lng,name)=>{
   closeDrawer();setTab("tHome");findRoute();
 };
 
-// 3. Erişilebilir Noktalar (Uydurulan kullanışlı özellik 2)
 $("tPoi").onclick=()=>{
   setTab("tPoi");
   showPoi=!showPoi;
@@ -987,7 +327,6 @@ $("tPoi").onclick=()=>{
   }
 };
 
-// 4. Engeller Listesi (Uydurulan kullanışlı özellik 3)
 $("tFeed").onclick=()=>{
   setTab("tFeed");
   const activeObs=obs.filter(o=>!isDead(o));
@@ -995,7 +334,7 @@ $("tFeed").onclick=()=>{
     openDrawer(`<h4>📋 Bildirilen Engeller</h4><div style="font-size:.85rem">Henüz kullanıcı tarafından eklenmiş aktif engel yok. Sol üstteki ➕ butonuyla ekleyebilirsin.</div>`);
     return;
   }
-  let list=activeObs.slice().reverse().map((o,idx)=>{
+  let list=activeObs.slice().reverse().map(o=>{
     const t=TYPES[o.t]||TYPES.zemin;
     return `<div class="listItem">
       <span>${t[2]} <b>${t[0]}</b> <small>(Var: ${o.ok||0})</small></span>
@@ -1005,7 +344,6 @@ $("tFeed").onclick=()=>{
   openDrawer(`<h4>📋 Son Eklenen Engeller (${activeObs.length})</h4>${list}`);
 };
 
-// 5. Ayarlar
 $("tSet").onclick=()=>{
   setTab("tSet");
   openDrawer(`
@@ -1025,7 +363,6 @@ $("tSet").onclick=()=>{
   $("bWipe").onclick=()=>{obs=[];save();drawObs();$("pill").textContent="Kayıtlı engeller temizlendi.";closeDrawer()};
 };
 
-// --- HARİTA DOKUNMA & ROTA ---
 let pts=[];
 function mark(i,p){
   L.marker(p,{icon:L.divIcon({className:"",html:'<div class="ab">'+(i===0?"A":"B")+"</div>",iconSize:[28,28],iconAnchor:[14,14]})}).addTo(routeLayer);
@@ -1096,7 +433,6 @@ $("file").onchange=async e=>{
   e.target.value="";
 };
 
-// --- GEOMETRİ & OSM ---
 const M=111320;
 function ptSeg(p,a,b,k){
   const px=p[1]*k,py=p[0]*M, ax=a[0]*k,ay=a[1]*M, bx=b[0]*k,by=b[1]*M;
