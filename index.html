@@ -37,6 +37,18 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 #fromBar{display:none}
 #fromBar.open{display:flex}
 
+#navBanner{
+  display:none;background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px;
+  box-shadow:0 4px 16px rgba(0,0,0,.28);align-items:center;justify-content:space-between;gap:10px
+}
+#navBanner.open{display:flex}
+#navStepTxt{font-size:1rem;font-weight:700;line-height:1.25}
+#navSubTxt{font-size:.8rem;opacity:.85;margin-top:3px}
+#bStopNav{
+  background:var(--bad);color:#fff;border:none;border-radius:12px;padding:10px 12px;
+  font:inherit;font-size:.82rem;font-weight:700;cursor:pointer;flex-shrink:0
+}
+
 #subControls{
   position:fixed;top:calc(68px + env(safe-area-inset-top));left:10px;right:10px;z-index:1001;
   display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none
@@ -64,9 +76,10 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 #drawer h4{margin:0 0 8px;font-size:.95rem}
 .dBtn{
   font:inherit;min-height:38px;border-radius:10px;border:1px solid var(--line);
-  background:#eef2f7;color:var(--ink);padding:0 12px;cursor:pointer;margin:4px 4px 0 0
+  background:#eef2f7;color:var(--ink);padding:0 12px;cursor:pointer;margin:6px 4px 0 0;font-weight:600
 }
 .dBtn.pri{background:var(--ink);color:#fff;border:none}
+.dBtn.ok{background:var(--ok);color:#fff;border:none}
 .dBtn.bad{background:var(--bad);color:#fff;border:none}
 select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--ink);padding:0 10px;width:100%;background:#fff;color:var(--ink)}
 .listItem{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -92,6 +105,10 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 .pin.osm{border:2px dashed #12355b}
 .pin.poi{border:2px solid var(--ok)}
 .ab{font-weight:700;color:#fff;background:var(--ink);border-radius:50%;width:28px;height:28px;line-height:28px;text-align:center;font-size:.82rem}
+.meDot{
+  width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;
+  box-shadow:0 0 0 4px rgba(26,115,232,.35)
+}
 </style>
 </head>
 <body>
@@ -100,13 +117,20 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 
 <div id="topSearch">
   <form id="searchForm" class="gBar">
-    <input id="to" placeholder="Nereye gitmek istiyorsun? (veya haritaya dokun)" autocomplete="off">
+    <input id="to" placeholder="Nereye gitmek istiyorsun?" autocomplete="off">
     <button type="button" id="bClear" class="clr" title="Temizle">✕</button>
     <button type="submit" id="bGo" title="Rota Bul">🔍</button>
   </form>
   <div id="fromBar" class="gBar">
     <input id="from" placeholder="Başlangıç: Mevcut Konumum" autocomplete="off">
     <button type="button" id="bUseGps" title="Mevcut Konumum">📍</button>
+  </div>
+  <div id="navBanner">
+    <div>
+      <div id="navStepTxt">🧭 Navigasyon aktif</div>
+      <div id="navSubTxt">Kalan mesafe hesaplanıyor…</div>
+    </div>
+    <button type="button" id="bStopNav">Bitir</button>
   </div>
 </div>
 
@@ -229,13 +253,21 @@ tileLayers.forEach((tl,i)=>tl.on("tileerror",()=>{
 }));
 setTimeout(()=>map.invalidateSize(),300);
 
-let myPos=null;
+let myPos=null, meMarker=null;
+function setMeMarker(q){
+  myPos=q;
+  if(!meMarker){
+    meMarker=L.marker(q,{icon:L.divIcon({className:"",html:'<div class="meDot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:900}).addTo(map);
+  }else{
+    meMarker.setLatLng(q);
+  }
+}
 function updateGps(center=false){
   if(!navigator.geolocation)return;
   navigator.geolocation.getCurrentPosition(p=>{
     const q=[p.coords.latitude,p.coords.longitude];
-    if(inPilot(q)){myPos=q;if(center)map.setView(q,16)}
-  },()=>{});
+    if(inPilot(q)){setMeMarker(q);if(center)map.setView(q,16)}
+  },()=>{},{enableHighAccuracy:true});
 }
 updateGps(true);
 
@@ -272,12 +304,13 @@ syncCloud();
 setInterval(syncCloud,30000);
 
 $("to").addEventListener("focus",()=>{
+  if(navActive)return;
   $("fromBar").classList.add("open");
   $("subControls").classList.add("shifted");
 });
 function closeFromBar(){
   $("fromBar").classList.remove("open");
-  $("subControls").classList.remove("shifted");
+  if(!navActive)$("subControls").classList.remove("shifted");
 }
 
 let mode="route", selectedObsType="merdiven", showPoi=false, voiceOn=true;
@@ -318,8 +351,8 @@ $("bLoc").onclick=()=>{
   navigator.geolocation.getCurrentPosition(p=>{
     const q=[p.coords.latitude,p.coords.longitude];
     if(!inPilot(q)){$("pill").textContent="Bandırma dışındasın.";return}
-    myPos=q;map.setView(q,16);$("pill").textContent="Konumuna gidildi.";
-  },()=>{$("pill").textContent="Konum alınamadı."});
+    setMeMarker(q);map.setView(q,17);$("pill").textContent="Konumuna gidildi.";
+  },()=>{$("pill").textContent="Konum alınamadı."},{enableHighAccuracy:true});
 };
 
 $("bLayer").onclick=()=>{
@@ -427,6 +460,7 @@ map.on("click",e=>{
   }
   closeDrawer();
 });
+
 async function geocode(q){
   const vb=[PILOT.W,PILOT.N,PILOT.E,PILOT.S].join(",");
   const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&countrycodes=tr&bounded=1&viewbox="+vb+"&q="+encodeURIComponent(q));
@@ -441,7 +475,7 @@ $("searchForm").onsubmit=async e=>{
   $("pill").textContent="Rota aranıyor…";
   try{
     let a=myPos;
-    if(fromVal && fromVal!=="Haritadan başlangıç")a=await geocode(fromVal);
+    if(fromVal)a=await geocode(fromVal);
     else if(!a)a=[40.352,27.977];
     const b=await geocode(toVal);
     if(!a||!b){$("pill").textContent="Adres Bandırma içinde bulunamadı.";return}
@@ -452,6 +486,7 @@ $("searchForm").onsubmit=async e=>{
 };
 
 $("bClear").onclick=()=>{
+  stopNav();
   pts=[];$("to").value="";$("from").value="";routeLayer.clearLayers();closeDrawer();
   $("bClear").style.display="none";closeFromBar();
   $("pill").textContent="Rota temizlendi.";
@@ -576,14 +611,14 @@ async function preloadPilot(){
     }
     for(const o of list)if(!osmIds.has(o.id)){osmIds.add(o.id);osmObs.push(o)}
     drawOSM();
-    $("pill").textContent=`Bandırma: ${osmObs.length} engel yüklü`;
+    if(!navActive)$("pill").textContent=`Bandırma: ${osmObs.length} engel yüklü`;
   }
 }
 preloadPilot();
 
 async function osrm(points){
   const c=points.map(p=>p[1]+","+p[0]).join(";");
-  const url="https://routing.openstreetmap.de/routed-foot/route/v1/foot/"+c+"?alternatives=true&geometries=geojson&overview=full";
+  const url="https://routing.openstreetmap.de/routed-foot/route/v1/foot/"+c+"?alternatives=true&steps=true&geometries=geojson&overview=full";
   const r=await fetch(url);const j=await r.json();
   return j.routes||[];
 }
@@ -593,7 +628,106 @@ function speak(txt){
   const u=new SpeechSynthesisUtterance(txt);u.lang="tr-TR";
   window.speechSynthesis.speak(u);
 }
-async function findRoute(){
+
+function stepText(s){
+  const m=s.maneuver||{}, mod=m.modifier||"", st=s.name?` (${s.name})`:"";
+  if(m.type==="arrive")return "🏁 Hedefe ulaştınız";
+  if(m.type==="depart")return "⬆️ Yola çıkın"+st;
+  if(mod.includes("left"))return "⬅️ Sola dönün"+st;
+  if(mod.includes("right"))return "➡️ Sağa dönün"+st;
+  if(mod.includes("uturn"))return "↩️ U dönüşü yapın"+st;
+  return "⬆️ Düz devam edin"+st;
+}
+
+let activeRoute=null, navActive=false, watchId=null, lastSpokenStep=-1, lastReroute=0;
+
+function distToRoute(pos,coords){
+  const k=M*Math.cos(pos[0]*Math.PI/180);
+  let min=Infinity;
+  for(let i=0;i<coords.length-1;i++){
+    const d=ptSeg(pos,coords[i],coords[i+1],k);
+    if(d<min)min=d;
+  }
+  return min;
+}
+
+function startNav(){
+  if(!activeRoute)return;
+  if(!navigator.geolocation){$("pill").textContent="GPS desteklenmiyor.";return}
+  navActive=true;lastSpokenStep=-1;
+  closeDrawer();closeFromBar();
+  $("searchForm").style.display="none";
+  $("navBanner").classList.add("open");
+  $("subControls").classList.add("shifted");
+  const steps=(activeRoute.legs&&activeRoute.legs[0]&&activeRoute.legs[0].steps)||[];
+  const firstTxt=steps.length?stepText(steps[0]):"⬆️ Rotayı takip edin";
+  $("navStepTxt").textContent=firstTxt;
+  $("navSubTxt").textContent="GPS bağlanıyor…";
+  speak("Navigasyon başlatıldı. "+firstTxt.replace(/^[^\wğüşöçıİĞÜŞÖÇ]+/,""));
+
+  if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+  watchId=navigator.geolocation.watchPosition(p=>{
+    const q=[p.coords.latitude,p.coords.longitude];
+    if(!inPilot(q))return;
+    setMeMarker(q);
+    map.setView(q,18);
+
+    const dest=pts[1];
+    const rem=map.distance(q,dest);
+    if(rem<=15){
+      $("navStepTxt").textContent="🏁 Hedefe ulaştınız!";
+      $("navSubTxt").textContent="Yolculuk tamamlandı";
+      speak("Hedefe ulaştınız.");
+      setTimeout(stopNav,4000);
+      return;
+    }
+
+    const offDist=distToRoute(q,activeRoute.geometry.coordinates);
+    if(offDist>35 && Date.now()-lastReroute>12000){
+      lastReroute=Date.now();
+      $("navStepTxt").textContent="🔄 Rotadan çıkıldı";
+      $("navSubTxt").textContent="Yeni engelsiz rota hesaplanıyor…";
+      speak("Rotadan çıktınız, yeni rota hesaplanıyor.");
+      pts=[q,dest];
+      routeLayer.clearLayers();mark(0,q);mark(1,dest);
+      findRoute(true);
+      return;
+    }
+
+    let nextIdx=0, bestD=Infinity;
+    steps.forEach((s,idx)=>{
+      if(s.maneuver&&s.maneuver.location){
+        const d=map.distance(q,[s.maneuver.location[1],s.maneuver.location[0]]);
+        if(d<bestD){bestD=d;nextIdx=idx}
+      }
+    });
+    const curStep=steps[nextIdx]||steps[0];
+    const txt=curStep?stepText(curStep):"⬆️ Düz devam edin";
+    const km=rem>=1000?(rem/1000).toFixed(2)+" km":Math.round(rem)+" m";
+    const min=Math.max(1,Math.round(rem/SPEED/60));
+    $("navStepTxt").textContent=txt;
+    $("navSubTxt").textContent=`Kalan: ${km} (~${min} dk)${bestD<40?" · "+Math.round(bestD)+" m sonra":""}`;
+
+    if(bestD<30 && lastSpokenStep!==nextIdx){
+      lastSpokenStep=nextIdx;
+      speak(Math.round(bestD)+" metre sonra "+txt.replace(/^[^\wğüşöçıİĞÜŞÖÇ]+/,""));
+    }
+  },()=>{
+    $("navSubTxt").textContent="GPS sinyali zayıf, bekleniyor…";
+  },{enableHighAccuracy:true,maximumAge:2000,timeout:10000});
+}
+
+function stopNav(){
+  navActive=false;
+  if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}
+  $("navBanner").classList.remove("open");
+  $("searchForm").style.display="flex";
+  $("subControls").classList.remove("shifted");
+  $("pill").textContent="Navigasyon sonlandırıldı.";
+}
+$("bStopNav").onclick=stopNav;
+
+async function findRoute(autoStart=false){
   $("pill").textContent="Rota hesaplanıyor…";
   try{
     const [A,B]=pts;
@@ -616,17 +750,18 @@ async function findRoute(){
       const pen=h.reduce((s,o)=>s+TYPES[o.t][1]*PENALTY*weight(o),0);
       return {r,h,score:r.distance+pen};
     }).sort((a,b)=>a.score-b.score);
-    show(shortest,sh,scored[0]);
+    show(shortest,sh,scored[0],autoStart);
   }catch(e){$("pill").textContent="Rota servisine ulaşılamadı."}
 }
-function show(shortest,shHits,best){
+function show(shortest,shHits,best,autoStart=false){
+  activeRoute=best.r;
   routeLayer.eachLayer(l=>{if(l instanceof L.Polyline)routeLayer.removeLayer(l)});
   const ll=r=>r.geometry.coordinates.map(c=>[c[1],c[0]]);
   const same=best.r===shortest;
   if(!same)L.polyline(ll(shortest),{color:"#777",weight:4,dashArray:"6 8"}).addTo(routeLayer);
   const col=best.h.length?"#c76a00":"#1f8a5b";
   const line=L.polyline(ll(best.r),{color:col,weight:7}).addTo(routeLayer);
-  map.fitBounds(line.getBounds(),{padding:[70,90]});
+  if(!autoStart)map.fitBounds(line.getBounds(),{padding:[70,90]});
 
   const km=m=>m>=1000?(m/1000).toFixed(2)+" km":Math.round(m)+" m";
   const min=Math.max(1,Math.round(best.r.distance/SPEED/60));
@@ -636,8 +771,15 @@ function show(shortest,shHits,best){
   else if(!best.h.length&&!same)summary+=`En kısa yoldaki ${shHits.length} engelden (${names(shHits)}) kaçınıldı.`;
   else if(best.h.length)summary+=`Dikkat: Rotada ${best.h.length} engel kaldı (${names(best.h)}).`;
 
+  if(autoStart){startNav();return}
+
   $("pill").textContent=`${km(best.r.distance)} · ~${min} dk`;
-  openDrawer(`<h4>🧭 ${km(best.r.distance)} · ~${min} dk</h4><div>${summary}</div>`);
+  openDrawer(`
+    <h4>🧭 ${km(best.r.distance)} · ~${min} dk</h4>
+    <div>${summary}</div>
+    <button class="dBtn ok" id="bStartNav">▶️ Navigasyonu Başlat</button>
+  `);
+  $("bStartNav").onclick=startNav;
   speak(summary);
 }
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
