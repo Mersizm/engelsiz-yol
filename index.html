@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12355b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Engelsiz Yol">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Engelsiz Yol – Bandırma</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--ink:#12355b;--ok:#1f8a5b;--warn:#c76a00;--bad:#b83227;--bg:#f7f8fa;--line:#d5dbe3}
+*{box-sizing:border-box}
+#map.leaflet-container,.leaflet-container{background:#e9ecef}
+html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+body{display:flex;flex-direction:column}
+header{padding:10px 12px;background:#fff;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:1.05rem;margin:0 8px 0 0}
+button,select{font:inherit;min-height:44px;padding:0 14px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
+button[aria-pressed="true"]{background:var(--ink);color:#fff}
+button:focus-visible,select:focus-visible{outline:3px solid #f2b400;outline-offset:2px}
+#status{flex-basis:100%;margin:0;font-size:.95rem}
+#map{flex:1;min-height:0}
+#more{display:none;flex-basis:100%;flex-wrap:wrap;gap:8px}
+#more.open{display:flex}
+@media(min-width:701px){#more,#more.open{display:contents}#bMore{display:none}}
+@media(max-width:700px){
+  header{padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left));padding-top:calc(8px + env(safe-area-inset-top))}
+  h1{flex-basis:100%;margin:0}
+  button,select{min-height:42px;padding:0 10px;font-size:.95rem}
+  #from{order:1;flex-basis:100%}#to{order:2;flex-basis:100%}
+  #bLoc,#bGo{order:3;flex:1}
+  #status{font-size:.85rem}
+}
+#panel{padding:12px 14px;background:#fff;border-top:1px solid var(--line);max-height:30vh;padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:auto;font-size:1rem;line-height:1.5}
+#panel b{display:block;margin-bottom:2px}
+input{font:inherit;min-height:44px;padding:0 12px;border:2px solid var(--ink);border-radius:10px;flex:1 1 180px;min-width:0}
+input:focus-visible{outline:3px solid #f2b400;outline-offset:2px}
+#addr{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px}
+.pin{font-size:22px;line-height:30px;text-align:center;background:#fff;border:2px solid var(--bad);border-radius:50%;width:34px;height:34px}
+.pin.osm{border:2px dashed #12355b}
+.ab{font-weight:700;color:#fff;background:var(--ink);border-radius:50%;width:30px;height:30px;line-height:30px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Engelsiz Yol · Bandırma</h1>
+  <button id="bRoute" aria-pressed="true">Rota çiz</button>
+  <button id="bObs" aria-pressed="false">Engel ekle</button>
+  <select id="type" aria-label="Engel türü"></select>
+  <button id="bClear">Rotayı sıfırla</button>
+  <button id="bMore" aria-expanded="false">Daha fazla</button>
+  <div id="more">
+  <button id="bExp">Engelleri indir</button>
+  <button id="bImp">Engelleri yükle</button>
+  <button id="bScan">Haritadaki engelleri tara</button>
+  <button id="bAI">Yapay zekâ anahtarı</button>
+  </div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <form id="addr">
+    <input id="from" placeholder="Başlangıç adresi (mahalle, sokak)" aria-label="Başlangıç adresi" autocomplete="off">
+    <button type="button" id="bLoc">Konumum</button>
+    <input id="to" placeholder="Varış adresi (mahalle, sokak)" aria-label="Varış adresi" autocomplete="off">
+    <button type="submit" id="bGo">Rota bul</button>
+  </form>
+  <p id="status" role="status"></p>
+</header>
+<div id="map"></div>
+<div id="panel" aria-live="polite">Başlangıç ve varış adresini yaz, ya da haritaya dokun.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Engel türleri: [ad, ciddiyet 1-10, simge]
+const TYPES={
+  merdiven:["Merdiven",10,"🪜"],
+  rampa:["Rampa yok",8,"⛔"],
+  bordur:["Yüksek bordür",7,"⬆️"],
+  dar:["Dar geçit",7,"↔️"],
+  kaldirim:["Kaldırım yok",6,"🚧"],
+  egim:["Dik eğim",6,"⛰️"],
+  zemin:["Bozuk zemin",4,"🕳️"],
+  uygunsuz:["Haritada erişilemez işaretli",9,"🚫"]
+};
+const RADIUS=25;      // engelin rotayı etkilediği mesafe (m)
+const PENALTY=60;     // ciddiyet başına ceza (m)
+const SPEED=1.1;      // tekerlekli sandalye ort. hız (m/sn)
+// Topluluk teyidi: 'Artık yok' oyları 'Hâlâ var' oylarını 2 geçerse engel çürütülür ve rotada yok sayılır.
+const isDead=o=>(o.no||0)-(o.ok||0)>=2;
+// Teyit arttıkça ceza artar (0.5x - 1.5x).
+const weight=o=>0.5+((o.ok||0)+1)/((o.ok||0)+(o.no||0)+2);
+
+const $=id=>document.getElementById(id);
+const typeSel=$("type");
+for(const k in TYPES){if(k==="uygunsuz")continue;const o=document.createElement("option");o.value=k;o.textContent=TYPES[k][2]+" "+TYPES[k][0];typeSel.appendChild(o)}
+
+let obs=[];
+try{obs=JSON.parse(localStorage.getItem("engeller")||"[]")}catch(e){}
+const save=()=>{try{localStorage.setItem("engeller",JSON.stringify(obs))}catch(e){}};
+
+// Pilot alan: Bandırma kent merkezi ve çevresi
+const PILOT={S:40.31,W:27.92,N:40.40,E:28.04};
+const inPilot=p=>p[0]>=PILOT.S&&p[0]<=PILOT.N&&p[1]>=PILOT.W&&p[1]<=PILOT.E;
+const map=L.map("map",{preferCanvas:true,minZoom:12,maxBounds:[[PILOT.S-0.02,PILOT.W-0.02],[PILOT.N+0.02,PILOT.E+0.02]]}).setView([40.352,27.977],15);
+// Ücretsiz harita resmi sağlayıcıları anahtar isteyebiliyor ya da dosya olarak açılan sayfaları engelliyor.
+// Bu yüzden varsayılan: yolları kendimiz çiziyoruz. Resimli haritalar isteğe bağlı seçenek.
+const bases={
+  "Sadece yol çizimi (yedek)":L.layerGroup(),
+  "Sokak haritası (CARTO)":L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OpenStreetMap, © CARTO"}),
+  "OpenStreetMap":L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}),
+  "Esri sokak haritası":L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Esri"})
+};
+const baseNames=Object.keys(bases);
+const DEFAULT_BASE="Esri sokak haritası";
+let baseCur=baseNames.indexOf(DEFAULT_BASE),baseErr=0,baseSwitch=0;
+bases[DEFAULT_BASE].addTo(map);
+const layerCtl=L.control.layers(bases,null,{position:"topright"}).addTo(map);
+map.on("baselayerchange",e=>{baseCur=baseNames.indexOf(e.name);baseErr=0});
+baseNames.forEach((n,i)=>bases[n].on("tileerror",()=>{
+  if(i!==baseCur||++baseErr!==6)return;
+  $("panel").textContent="Bu harita resmi yüklenemedi (sağlayıcı anahtar ya da izin isteyebilir). Sağ üstten başka bir harita seç ya da \"Yol ağı (çizim)\" katmanını aç.";
+}));
+if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{const q=[p.coords.latitude,p.coords.longitude];if(inPilot(q))map.setView(q,16)},()=>{});
+
+const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map);
+
+function drawObs(){
+  obsLayer.clearLayers();
+  obs.forEach((o,i)=>{
+    const t=TYPES[o.t];
+    const m=L.marker([o.lat,o.lng],{opacity:isDead(o)?.35:1,icon:L.divIcon({className:"",html:'<div class="pin">'+t[2]+'</div>',iconSize:[34,34],iconAnchor:[17,17]})});
+    const box=document.createElement("div");
+    box.innerHTML="<b>"+t[0]+(isDead(o)?" (çürütüldü)":"")+"</b><br>Hâlâ var: "+(o.ok||0)+" · Artık yok: "+(o.no||0)+"<br>";
+    const mk=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.style.margin="6px 6px 0 0";b.onclick=()=>{fn();save();drawObs();map.closePopup()};box.appendChild(b)};
+    mk("Hâlâ var",()=>{o.ok=(o.ok||0)+1});
+    mk("Artık yok",()=>{o.no=(o.no||0)+1});
+    mk("Sil",()=>{obs.splice(i,1)});
+    m.bindPopup(box);m.addTo(obsLayer);
+    L.circle([o.lat,o.lng],{radius:RADIUS,color:isDead(o)?"#888":"#b83227",weight:1,fillOpacity:.08}).addTo(obsLayer);
+  });
+}
+drawObs();
+
+let mode="route", pts=[];
+function setMode(m){mode=m;$("bRoute").setAttribute("aria-pressed",m==="route");$("bObs").setAttribute("aria-pressed",m==="obs");
+  $("status").textContent=m==="obs"?"Engel eklemek için haritada ilgili yere dokun.":"";}
+$("bRoute").onclick=()=>setMode("route");
+$("bObs").onclick=()=>setMode("obs");
+$("bClear").onclick=()=>{pts=[];fromPt=toPt=null;$("from").value=$("to").value="";routeLayer.clearLayers();$("panel").textContent="Başlangıç ve varış adresini yaz, ya da haritaya dokun.";setMode("route")};
+
+map.on("click",e=>{
+  if(mode==="obs"){obs.push({lat:e.latlng.lat,lng:e.latlng.lng,t:typeSel.value,ok:0,no:0,ts:Date.now()});save();drawObs();return}
+  if(pts.length>=2){pts=[];routeLayer.clearLayers()}
+  pts.push([e.latlng.lat,e.latlng.lng]);
+  mark(pts.length-1,pts[pts.length-1]);
+  if(pts.length===1){fromPt=pts[0];toPt=null;$("from").value=MAPTXT;$("to").value="";$("panel").textContent="Şimdi varış adresini yaz ya da haritada varış noktasına dokun."}
+  else{toPt=pts[1];$("to").value=MAPTXT;findRoute()}
+});
+
+// --- Adres girişi ---
+const MAPTXT="Haritadan seçilen nokta", LOCTXT="Konumum";
+let fromPt=null,toPt=null;
+function mark(i,p){
+  L.marker(p,{icon:L.divIcon({className:"",html:'<div class="ab">'+(i===0?"A":"B")+"</div>",iconSize:[30,30],iconAnchor:[15,15]})}).addTo(routeLayer);
+}
+async function geocode(q){
+  const vb=[PILOT.W,PILOT.N,PILOT.E,PILOT.S].join(",");
+  const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&countrycodes=tr&bounded=1&viewbox="+vb+"&q="+encodeURIComponent(q));
+  const j=await r.json();
+  return j.length?[parseFloat(j[0].lat),parseFloat(j[0].lon)]:null;
+}
+async function resolve(el,fixed){
+  const v=el.value.trim();
+  if(fixed&&(v===MAPTXT||v===LOCTXT))return fixed;
+  return await geocode(v);
+}
+$("bLoc").onclick=()=>{
+  if(!navigator.geolocation){$("panel").textContent="Bu cihaz konum paylaşımını desteklemiyor.";return}
+  $("panel").textContent="Konumun alınıyor…";
+  navigator.geolocation.getCurrentPosition(p=>{
+    const q=[p.coords.latitude,p.coords.longitude];
+    if(!inPilot(q)){$("panel").textContent="Konumun Bandırma dışında görünüyor. Bu sürüm sadece Bandırma için hazır, başlangıç adresini yaz.";return}
+    fromPt=q;$("from").value=LOCTXT;
+    map.setView(fromPt,16);$("panel").textContent="Konumun alındı. Varış adresini yaz.";$("to").focus();
+  },()=>{$("panel").textContent="Konuma erişilemedi. Tarayıcıdan konum iznini açıp tekrar dene ya da adresi yaz."});
+};
+$("addr").onsubmit=async e=>{
+  e.preventDefault();
+  if(!$("from").value.trim()||!$("to").value.trim()){$("panel").textContent="Başlangıç ve varış adreslerinin ikisini de yaz.";return}
+  $("panel").textContent="Adresler aranıyor…";
+  try{
+    const a=await resolve($("from"),fromPt);
+    if(!a){$("panel").textContent="Başlangıç adresi Bandırma içinde bulunamadı. Mahalle ve sokak adını yazmayı dene, şehir adı gerekmez.";return}
+    const b=await resolve($("to"),toPt);
+    if(!b){$("panel").textContent="Varış adresi Bandırma içinde bulunamadı. Mahalle ve sokak adını yazmayı dene, şehir adı gerekmez.";return}
+    fromPt=a;toPt=b;pts=[a,b];
+    routeLayer.clearLayers();mark(0,a);mark(1,b);setMode("route");
+    findRoute();
+  }catch(err){$("panel").textContent="Adres servisine ulaşılamadı. İnternet bağlantını kontrol et."}
+};
+
+// --- Engel listesini dosyaya yaz / dosyadan yükle ---
+$("bExp").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(obs,null,1)],{type:"application/json"}));
+  a.download="engeller.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  $("panel").textContent=obs.length+" engel engeller.json dosyasına yazıldı.";
+};
+$("bImp").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const arr=JSON.parse(await f.text());
+    const good=arr.filter(o=>typeof o.lat==="number"&&typeof o.lng==="number"&&TYPES[o.t]);
+    const key=o=>o.t+o.lat.toFixed(5)+o.lng.toFixed(5);
+    const have=new Set(obs.map(key));
+    const add=good.filter(o=>!have.has(key(o)));
+    obs.push(...add);save();drawObs();
+    $("panel").textContent=add.length+" yeni engel eklendi, "+(good.length-add.length)+" tanesi zaten vardı."+(arr.length-good.length?" "+(arr.length-good.length)+" geçersiz kayıt atlandı.":"");
+  }catch(err){$("panel").textContent="Dosya okunamadı. Daha önce indirdiğin engeller.json dosyasını seç."}
+  e.target.value="";
+};
+
+// --- Yapay zekâ açıklaması ---
+// Not: Anahtar tarayıcıda durur. Sadece kendi denemelerin için uygundur; gerçek yayında bir sunucu üzerinden çağrılmalı.
+const AI_MODEL="claude-haiku-5-5";
+const AI_SYSTEM="Sen tekerlekli sandalye kullanıcılarına yürüyüş rotası anlatan bir asistansın. Sana rota verileri JSON olarak gelir. 2 ile 4 kısa cümleyle, sade ve sakin Türkçe yaz. Şunları açıkla: bu rota neden seçildi, hangi engellerden kaçınıldı, kalan risk varsa nedir. Sadece verilen bilgiyi kullan; sokak adı, eğim değeri ya da başka bir ayrıntı uydurma. Rotanın tamamen engelsiz olduğunu asla kesin söyleme, sadece bilinen bildirimlere göre konuş. Teyit sayısı düşük bir engel varsa bunun kullanıcı bildirimine dayandığını ve güncel olmayabileceğini belirt. Rotada engel kaldıysa mutlaka uyar. Kaynağı OpenStreetMap olan engeller otomatik harita verisinden gelir; harita verisi eksik olabilir, bunu da belirt. Markdown kullanma.";
+let aiKey="";try{aiKey=localStorage.getItem("aiKey")||""}catch(e){}
+let routeId=0;
+$("bAI").onclick=()=>{
+  const k=prompt("Anthropic API anahtarını yapıştır (sk-ant-...). Anahtar sadece bu tarayıcıda saklanır. Kapatmak için kutuyu boşaltıp Tamam'a bas.",aiKey);
+  if(k===null)return;
+  aiKey=k.trim();
+  try{localStorage.setItem("aiKey",aiKey)}catch(e){}
+  $("panel").textContent=aiKey?"Yapay zekâ açıklaması açıldı. Bir sonraki rotada çalışacak.":"Yapay zekâ açıklaması kapatıldı. Kural tabanlı açıklama kullanılacak.";
+};
+async function explainAI(facts,msg){
+  const id=++routeId;
+  const head=msg.slice(0,msg.indexOf("</b>")+4);
+  $("panel").innerHTML=head+"Yapay zekâ açıklaması hazırlanıyor…";
+  try{
+    const r=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"content-type":"application/json","x-api-key":aiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:AI_MODEL,max_tokens:400,system:AI_SYSTEM,messages:[{role:"user",content:JSON.stringify(facts)}]})
+    });
+    const j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||("Hata "+r.status));
+    if(id!==routeId)return;
+    const text=j.content.filter(c=>c.type==="text").map(c=>c.text).join("").trim();
+    $("panel").innerHTML=head;
+    const d=document.createElement("div");d.textContent=text;$("panel").appendChild(d);
+  }catch(err){
+    if(id!==routeId)return;
+    $("panel").innerHTML=msg;
+    const sm=document.createElement("small");
+    sm.textContent="Yapay zekâ açıklaması alınamadı ("+err.message+"). Kural tabanlı açıklama gösteriliyor.";
+    $("panel").appendChild(document.createElement("br"));$("panel").appendChild(sm);
+  }
+}
+
+// --- Geometri: noktanın çizgiye uzaklığı (metre) ---
+const M=111320;
+function ptSeg(p,a,b,k){
+  const px=p[1]*k,py=p[0]*M, ax=a[0]*k,ay=a[1]*M, bx=b[0]*k,by=b[1]*M;
+  const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;
+  let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=Math.max(0,Math.min(1,t));
+  return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
+}
+// coords: [[lng,lat],...]
+function hitsOf(coords){
+  const out=[];
+  for(const o of obs.concat(osmObs)){
+    if(isDead(o))continue;
+    const k=M*Math.cos(o.lat*Math.PI/180);
+    const P=o.pts||[[o.lat,o.lng]];
+    let hit=false;
+    for(const p of P){
+      for(let i=0;i<coords.length-1;i++){
+        if(ptSeg(p,coords[i],coords[i+1],k)<=RADIUS){hit=true;break}
+      }
+      if(hit)break;
+    }
+    if(hit)out.push(o);
+  }
+  return out;
+}
+
+// --- OpenStreetMap'ten otomatik engel verisi (Overpass) ---
+const osmObs=[], osmIds=new Set(), scanned=new Set();
+const osmLayer=L.layerGroup().addTo(map);
+let osmNote="";
+function classify(t){
+  if(t.highway==="steps")return (t.wheelchair==="yes"||t["ramp:wheelchair"]==="yes")?null:"merdiven";
+  if(t.wheelchair==="no"&&t.highway)return "uygunsuz";
+  if(t.barrier&&/^(step|stile|turnstile|kissing_gate|cycle_barrier|chicane)$/.test(t.barrier))return "dar";
+  if(t.kerb==="raised")return "bordur";
+  if(t.incline){const m=String(t.incline).match(/(-?\d+(?:\.\d+)?)\s*%/);if(m&&Math.abs(+m[1])>=8)return "egim"}
+  if(/^(bad|very_bad|horrible|very_horrible|impassable)$/.test(t.smoothness||""))return "zemin";
+  if(/^(unpaved|gravel|fine_gravel|dirt|ground|earth|sand|mud|grass|cobblestone|sett|pebblestone|compacted)$/.test(t.surface||""))return "zemin";
+  return null;
+}
+function densify(a){
+  const out=[a[0]];
+  for(let i=1;i<a.length;i++){
+    const [y0,x0]=a[i-1],[y1,x1]=a[i];
+    const d=Math.hypot((y1-y0)*M,(x1-x0)*M*Math.cos(y0*Math.PI/180));
+    const n=Math.max(1,Math.ceil(d/10));
+    for(let j=1;j<=n;j++)out.push([y0+(y1-y0)*j/n,x0+(x1-x0)*j/n]);
+  }
+  return out;
+}
+function toObs(el){
+  const t=el.tags||{};const c=classify(t);if(!c)return null;
+  let pts=null,lat,lng;
+  if(el.type==="node"){lat=el.lat;lng=el.lon}
+  else if(el.geometry&&el.geometry.length){
+    pts=densify(el.geometry.map(g=>[g.lat,g.lon]));
+    const m=pts[Math.floor(pts.length/2)];lat=m[0];lng=m[1];
+  } else return null;
+  return {id:el.type+el.id,src:"osm",t:c,lat,lng,pts};
+}
+function overpassQuery(S,W,N,E){
+  const b="("+[S,W,N,E].map(v=>v.toFixed(5)).join(",")+")";
+  const hw='["highway"~"^(footway|path|pedestrian|living_street|residential|service|track|cycleway|unclassified|tertiary|secondary|primary)$"]';
+  return "[out:json][timeout:60];("+
+    'way["highway"="steps"]'+b+";"+
+    'node["kerb"="raised"]'+b+";"+
+    'way["highway"]["wheelchair"="no"]'+b+";"+
+    'node["barrier"~"^(step|stile|turnstile|kissing_gate|cycle_barrier|chicane)$"]'+b+";"+
+    "way"+hw+'["surface"~"^(unpaved|gravel|fine_gravel|dirt|ground|earth|sand|mud|grass|cobblestone|sett|pebblestone|compacted)$"]'+b+";"+
+    'way["highway"]["smoothness"~"^(bad|very_bad|horrible|very_horrible|impassable)$"]'+b+";"+
+    'way["highway"]["incline"]'+b+";"+
+    ");out geom"+b+";";
+}
+async function overpass(q,ms=30000){
+  const urls=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+  let last;
+  for(const u of urls){
+    try{
+      const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"content-type":"application/x-www-form-urlencoded"},signal:AbortSignal.timeout(ms)});
+      if(!r.ok)throw new Error("Hata "+r.status);
+      return await r.json();
+    }catch(e){last=e}
+  }
+  throw last;
+}
+async function loadOSM(S,W,N,E){
+  const key=[S,W,N,E].map(v=>v.toFixed(3)).join();
+  if(scanned.has(key))return;
+  const j=await overpass(overpassQuery(S,W,N,E));
+  for(const el of j.elements||[]){
+    const o=toObs(el);
+    if(o&&!osmIds.has(o.id)){osmIds.add(o.id);osmObs.push(o)}
+  }
+  scanned.add(key);drawOSM();
+}
+function drawOSM(){
+  osmLayer.clearLayers();
+  osmObs.forEach(o=>{
+    const t=TYPES[o.t];
+    if(o.pts)L.polyline(o.pts,{color:"#c76a00",weight:5,opacity:.6}).addTo(osmLayer);
+    const m=L.marker([o.lat,o.lng],{icon:L.divIcon({className:"",html:'<div class="pin osm">'+t[2]+"</div>",iconSize:[34,34],iconAnchor:[17,17]})});
+    const box=document.createElement("div");
+    const b=document.createElement("b");b.textContent=t[0];box.appendChild(b);
+    box.appendChild(document.createElement("br"));
+    box.appendChild(document.createTextNode("Kaynak: OpenStreetMap (otomatik). "));
+    const a=document.createElement("a");a.href="https://www.openstreetmap.org/"+o.id.replace(/^(node|way)/,"$1/");a.target="_blank";a.rel="noopener";a.textContent="Haritada gör / düzelt";
+    box.appendChild(a);m.bindPopup(box);m.addTo(osmLayer);
+  });
+}
+async function ensureOSM(A,B){
+  osmNote="Not: Harita verisi eksik olabilir; gördüğün engelleri sen de ekle.";
+  if(pilotOK&&inPilot(A)&&inPilot(B))return;
+  const pad=0.004;
+  const S=Math.min(A[0],B[0])-pad,N=Math.max(A[0],B[0])+pad,W=Math.min(A[1],B[1])-pad,E=Math.max(A[1],B[1])+pad;
+  if(N-S>0.06||E-W>0.09){osmNote="Mesafe uzun olduğu için haritadaki engeller taranmadı, sadece senin eklediklerin dikkate alındı.";return}
+  $("panel").textContent="Haritadaki engeller taranıyor…";
+  try{await loadOSM(S,W,N,E)}
+  catch(e){osmNote="Harita engel verisi alınamadı ("+((e&&e.message)||e)+"), sadece senin eklediklerin dikkate alındı."}
+}
+$("bScan").onclick=async()=>{
+  if(map.getZoom()<15){$("panel").textContent="Taramak için haritayı biraz daha yakınlaştır.";return}
+  const b=map.getBounds();
+  $("panel").textContent="Haritadaki engeller taranıyor…";
+  try{
+    await loadOSM(b.getSouth(),b.getWest(),b.getNorth(),b.getEast());
+    const inView=osmObs.filter(o=>b.contains([o.lat,o.lng]));
+    const cnt={};inView.forEach(o=>{cnt[o.t]=(cnt[o.t]||0)+1});
+    const list=Object.keys(cnt).map(k=>cnt[k]+" "+TYPES[k][0].toLowerCase()).join(", ");
+    $("panel").textContent=inView.length
+      ?"Bu görünümde haritadan "+inView.length+" engel bulundu: "+list+". Turuncu çizgiler engelli yol kesimleri. Harita verisi eksik olabilir."
+      :"Bu görünümde haritada işaretli engel bulunamadı. Bu, engel olmadığı anlamına gelmez; harita verisi eksik olabilir.";
+  }catch(e){$("panel").textContent="Harita engel verisi alınamadı ("+((e&&e.message)||e)+"). İnternet bağlantını kontrol edip tekrar dene."}
+};
+
+// --- Açılışta Bandırma'nın engel verisini önden yükle ---
+let pilotOK=false;
+async function preloadPilot(){
+  // Bandırma 4x4 küçük bölgeye bölünür; merkezden dışa doğru yüklenir, indirilenler tarayıcıda saklanır.
+  // Zaman aşımına uğrayan bölgeler otomatik olarak yeniden denenir.
+  const N=4,dS=(PILOT.N-PILOT.S)/N,dW=(PILOT.E-PILOT.W)/N,cy=(PILOT.S+PILOT.N)/2,cx=(PILOT.W+PILOT.E)/2;
+  const tiles=[];
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const S=PILOT.S+i*dS,W=PILOT.W+j*dW;
+    tiles.push({k:"engel1:"+i+"-"+j,b:[S,W,S+dS,W+dW],d:Math.hypot(S+dS/2-cy,W+dW/2-cx)});
+  }
+  tiles.sort((a,b)=>a.d-b.d);
+  let done=0,lastErr="",pending=tiles.length;
+  const prog=(pass)=>{$("status").textContent="Engeller yükleniyor… "+done+"/"+tiles.length+" bölge, "+osmObs.length+" engel"+(pass?" (deneme "+(pass+1)+"/3"+(lastErr?", son hata: "+lastErr:"")+")":"")};
+  let queue=tiles.slice();
+  for(let pass=0;pass<3&&queue.length;pass++){
+    const failed=[];
+    prog(pass);
+    for(const t of queue){
+      let list=await kvGet(t.k);
+      if(!list){
+        try{
+          const j=await overpass(overpassQuery(...t.b),75000);
+          list=[];
+          for(const el of j.elements||[]){const o=toObs(el);if(o)list.push(o)}
+          kvSet(t.k,list);
+        }catch(e){lastErr=(e&&e.message)||String(e);failed.push(t);prog(pass);continue}
+        await new Promise(r=>setTimeout(r,400));
+      }
+      for(const o of list)if(!osmIds.has(o.id)){osmIds.add(o.id);osmObs.push(o)}
+      done++;drawOSM();prog(pass);
+    }
+    queue=failed;
+    if(queue.length&&pass<2)await new Promise(r=>setTimeout(r,2500));
+  }
+  pilotOK=queue.length===0;
+  $("status").textContent=pilotOK
+    ?"Haritadan "+osmObs.length+" engel yüklendi."
+    :"Engellerin "+queue.length+" bölgesi yüklenemedi ("+osmObs.length+" engel yüklü, son hata: "+lastErr+"). Sayfayı yenilersen eksik bölgeler tekrar denenir, yüklenenler saklandı.";
+}
+// --- Yol ağını kendimiz çiz (harita karoları yüklenmese bile yollar görünsün) ---
+map.createPane("roads");map.getPane("roads").style.zIndex=250;
+const roadLayer=L.layerGroup();
+layerCtl.addOverlay(roadLayer,"Yol ağı (çizim)");
+function roadStyle(h){
+  if(/^(motorway|trunk|primary)$/.test(h))return {color:"#f4b860",weight:5};
+  if(/^(secondary|tertiary)$/.test(h))return {color:"#ffffff",weight:4};
+  if(/^(footway|path|pedestrian|cycleway)$/.test(h))return {color:"#5b8fc9",weight:2,dashArray:"3 4"};
+  if(h==="steps")return {color:"#b83227",weight:3,dashArray:"2 3"};
+  return {color:"#ffffff",weight:3};
+}
+// Küçük önbellek: yol verisi bir kez indirilince tarayıcıda saklanır, sonraki açılışlar hızlı olur.
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open("engelsiz",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function kvGet(k){try{const d=await idb();return await new Promise(res=>{const q=d.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}}
+async function kvSet(k,v){try{const d=await idb();await new Promise(res=>{const t=d.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}
+function drawRoads(list){
+  for(const r of list)L.polyline(r.p,Object.assign({pane:"roads",interactive:false},roadStyle(r.h))).addTo(roadLayer);
+  return list.length;
+}
+// Bandırma 4x4 küçük bölgeye bölünür; merkezden başlayıp dışa doğru çizilir, her bölge gelince ekrana eklenir.
+async function loadRoads(){
+  const N=4,dS=(PILOT.N-PILOT.S)/N,dW=(PILOT.E-PILOT.W)/N,cy=(PILOT.S+PILOT.N)/2,cx=(PILOT.W+PILOT.E)/2;
+  const tiles=[];
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const S=PILOT.S+i*dS,W=PILOT.W+j*dW;
+    tiles.push({k:"yol1:"+i+"-"+j,b:[S,W,S+dS,W+dW],d:Math.hypot(S+dS/2-cy,W+dW/2-cx)});
+  }
+  tiles.sort((a,b)=>a.d-b.d);
+  let done=0,fail=0,count=0,lastErr="";
+  const prog=()=>{$("panel").textContent="Bandırma yolları çiziliyor… "+done+"/"+tiles.length+" bölge, "+count+" yol parçası"+(fail?" ("+fail+" bölge hatalı: "+lastErr+")":"")};
+  prog();
+  for(const t of tiles){
+    let list=await kvGet(t.k);
+    if(!list){
+      const b="("+t.b.map(v=>v.toFixed(5)).join(",")+")";
+      const q='[out:json][timeout:60];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|footway|path|steps|cycleway)$"]'+b+";out geom"+b+";";
+      try{
+        const j=await overpass(q,60000);
+        list=(j.elements||[]).filter(el=>el.geometry&&el.geometry.length>1).map(el=>({h:(el.tags&&el.tags.highway)||"",p:el.geometry.map(g=>[+g.lat.toFixed(5),+g.lon.toFixed(5)])}));
+        kvSet(t.k,list);
+      }catch(e){fail++;lastErr=(e&&e.message)||String(e);done++;prog();continue}
+      await new Promise(r=>setTimeout(r,400));
+    }
+    count+=drawRoads(list);done++;prog();
+  }
+  $("panel").textContent=count
+    ?count+" yol parçası çizildi"+(fail?" ("+fail+" bölge yüklenemedi: "+lastErr+")":"")+"."
+    :"Yol verisi yüklenemedi"+(lastErr?" ("+lastErr+")":"")+". İnternet bağlantını kontrol edip sayfayı yenile.";
+}
+preloadPilot();
+// Yol çizimi yedek: sadece katman menüsünden açılırsa yüklenir (resimli harita çalışmazsa kullanılır).
+let roadsStarted=false;
+map.on("overlayadd",e=>{if(e.layer===roadLayer&&!roadsStarted){roadsStarted=true;loadRoads()}});
+
+// --- Rota servisi (OSRM, yaya profili) ---
+async function osrm(points){
+  const c=points.map(p=>p[1]+","+p[0]).join(";");
+  const url="https://routing.openstreetmap.de/routed-foot/route/v1/foot/"+c+"?alternatives=true&geometries=geojson&overview=full";
+  const r=await fetch(url);const j=await r.json();
+  return j.routes||[];
+}
+
+async function findRoute(){
+  routeId++;
+  $("panel").textContent="Rota hesaplanıyor…";
+  try{
+    const [A,B]=pts;
+    if(map.distance(A,B)<30){$("panel").textContent="Başlangıç ve varış noktaları birbirine çok yakın. Varış için başka bir yer seç.";return}
+    await ensureOSM(A,B);
+    $("panel").textContent="Rota hesaplanıyor…";
+    const base=await osrm([A,B]);
+    if(!base.length){$("panel").textContent="Bu iki nokta arasında yaya rotası bulunamadı.";return}
+    let cands=[...base];
+    const shortest=base[0];
+    const sh=hitsOf(shortest.geometry.coordinates);
+    // Engele çarpıyorsa, engelin iki yanından dolanan yollar dene
+    if(sh.length){
+      const vx=B[1]-A[1],vy=B[0]-A[0],n=Math.hypot(vx,vy)||1;
+      const off=0.0007; // ~75 m
+      for(const o of sh.slice(0,4)){
+        for(const s of [1,-1]){
+          const via=[o.lat+s*(vx/n)*off, o.lng-s*(vy/n)*off];
+          try{cands.push(...(await osrm([A,via,B])).slice(0,1))}catch(e){}
+        }
+      }
+    }
+    const scored=cands.map(r=>{
+      const h=hitsOf(r.geometry.coordinates);
+      const pen=h.reduce((s,o)=>s+TYPES[o.t][1]*PENALTY*weight(o),0);
+      return {r,h,score:r.distance+pen};
+    }).sort((a,b)=>a.score-b.score);
+    show(shortest,sh,scored[0]);
+  }catch(e){
+    $("panel").textContent="Rota servisine ulaşılamadı. İnternet bağlantını kontrol et.";
+  }
+}
+
+function show(shortest,shHits,best){
+  routeLayer.eachLayer(l=>{if(l instanceof L.Polyline)routeLayer.removeLayer(l)});
+  const ll=r=>r.geometry.coordinates.map(c=>[c[1],c[0]]);
+  const same=best.r===shortest;
+  if(!same)L.polyline(ll(shortest),{color:"#777",weight:4,dashArray:"6 8"}).addTo(routeLayer);
+  const col=best.h.length?"#c76a00":"#1f8a5b";
+  const line=L.polyline(ll(best.r),{color:col,weight:7}).addTo(routeLayer);
+  map.fitBounds(line.getBounds(),{padding:[30,30]});
+
+  const km=m=>m>=1000?(m/1000).toFixed(2)+" km":Math.round(m)+" m";
+  const min=Math.max(1,Math.round(best.r.distance/SPEED/60));
+  const names=h=>[...new Set(h.map(o=>TYPES[o.t][0].toLowerCase()))].join(", ");
+  let msg="<b>Önerilen rota: "+km(best.r.distance)+", yaklaşık "+min+" dk</b>";
+  if(!shHits.length&&!best.h.length)msg+="Bu rotada bilinen bir engel yok.";
+  else if(!best.h.length&&!same)msg+="En kısa yolda "+shHits.length+" engel vardı ("+names(shHits)+"). Gri kesik çizgi o yol. Engelleri dolanan, "+km(best.r.distance-shortest.distance)+" daha uzun yolu seçtim.";
+  else if(best.h.length)msg+="Dikkat: Engelsiz alternatif bulamadım. Rotada "+best.h.length+" engel kaldı ("+names(best.h)+"). Başka bir varış noktası ya da yardım gerekebilir.";
+  else msg+="En kısa yolda "+shHits.length+" engel vardı ama bu rota onları zaten içermiyor.";
+  if(osmNote)msg+="<br><small>"+osmNote+"</small>";
+  $("panel").innerHTML=msg;
+  const desc=o=>o.src==="osm"
+    ?{tur:TYPES[o.t][0],ciddiyet_1_10:TYPES[o.t][1],kaynak:"OpenStreetMap haritası"}
+    :{tur:TYPES[o.t][0],ciddiyet_1_10:TYPES[o.t][1],kaynak:"kullanıcı bildirimi",teyit_sayisi:o.ok||0,artik_yok_sayisi:o.no||0};
+  if(aiKey)explainAI({
+    secilen_rota_m:Math.round(best.r.distance),
+    tahmini_sure_dk:min,
+    en_kisa_yol_m:Math.round(shortest.distance),
+    en_kisa_yol_secildi:same,
+    en_kisa_yoldaki_engeller:shHits.map(desc),
+    secilen_rotada_kalan_engeller:best.h.map(desc)
+  },msg);
+}
+$("bMore").onclick=()=>{const o=$("more").classList.toggle("open");$("bMore").setAttribute("aria-expanded",o)};
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>
+</body>
+</html>
