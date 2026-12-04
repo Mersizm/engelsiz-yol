@@ -1,4 +1,4 @@
-const V="engelsiz-v1";
+const V="engelsiz-v2";
 const CORE=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"];
 const CDN=["https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"];
 self.addEventListener("install",e=>{
