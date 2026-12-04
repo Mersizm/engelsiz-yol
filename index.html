@@ -426,23 +426,7 @@ map.on("click",e=>{
     return;
   }
   closeDrawer();
-  if(pts.length>=2){pts=[];routeLayer.clearLayers()}
-  if(pts.length===0 && myPos){
-    pts=[myPos,[e.latlng.lat,e.latlng.lng]];
-    routeLayer.clearLayers();mark(0,pts[0]);mark(1,pts[1]);
-    $("to").value="Haritadan seçilen hedef";$("bClear").style.display="flex";
-    findRoute();return;
-  }
-  pts.push([e.latlng.lat,e.latlng.lng]);
-  mark(pts.length-1,pts[pts.length-1]);
-  if(pts.length===1){
-    $("from").value="Haritadan başlangıç";$("bClear").style.display="flex";
-    $("pill").textContent="Şimdi varış noktasına dokun.";
-  }else{
-    $("to").value="Haritadan hedef";findRoute();
-  }
 });
-
 async function geocode(q){
   const vb=[PILOT.W,PILOT.N,PILOT.E,PILOT.S].join(",");
   const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&countrycodes=tr&bounded=1&viewbox="+vb+"&q="+encodeURIComponent(q));
