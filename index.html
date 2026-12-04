@@ -136,6 +136,10 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 
 <script src="leaflet.js"></script>
 <script>
+const SB_URL="https://arjguevziqqhgxwktddn.supabase.co/rest/v1/engeller";
+const SB_KEY="sb_publishable_x3vQK8J359HylVymrI3IcQ_BUSXb1Rn";
+const SB_HDR={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json"};
+
 const TYPES={
   merdiven:["Merdiven",10,"🪜",false],
   rampa:["Rampa yok",8,"⛔",false],
@@ -156,7 +160,53 @@ const weight=o=>0.5+((o.ok||0)+1)/((o.ok||0)+(o.no||0)+2);
 
 let obs=[];
 try{obs=JSON.parse(localStorage.getItem("engeller")||"[]").filter(o=>!isExpired(o))}catch(e){}
-const save=()=>{try{localStorage.setItem("engeller",JSON.stringify(obs.filter(o=>!isExpired(o))))}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem("engeller",JSON.stringify(obs.filter(o=>!isExpired(o))))}catch(e){}};
+
+async function syncCloud(){
+  try{
+    const r=await fetch(SB_URL+"?select=*&order=id.asc",{headers:SB_HDR});
+    if(!r.ok)return;
+    const rows=await r.json();
+    obs=rows.filter(o=>!isExpired(o));
+    saveLocal();drawObs();
+  }catch(e){}
+}
+
+async function addObs(item){
+  obs.push(item);saveLocal();drawObs();
+  try{
+    const r=await fetch(SB_URL,{
+      method:"POST",
+      headers:{...SB_HDR,"Prefer":"return=representation"},
+      body:JSON.stringify({lat:item.lat,lng:item.lng,t:item.t,ok:0,no:0,temp:!!item.temp,ts:item.ts})
+    });
+    if(r.ok){
+      const saved=await r.json();
+      if(saved&&saved[0])item.id=saved[0].id;
+    }
+  }catch(e){}
+}
+
+async function voteObs(o,field){
+  o[field]=(o[field]||0)+1;
+  saveLocal();drawObs();
+  if(!o.id)return;
+  try{
+    await fetch(SB_URL+"?id=eq."+o.id,{
+      method:"PATCH",
+      headers:SB_HDR,
+      body:JSON.stringify({[field]:o[field]})
+    });
+  }catch(e){}
+}
+
+async function delObs(o,idx){
+  obs.splice(idx,1);saveLocal();drawObs();
+  if(!o.id)return;
+  try{
+    await fetch(SB_URL+"?id=eq."+o.id,{method:"DELETE",headers:SB_HDR});
+  }catch(e){}
+}
 
 const PILOT={S:40.31,W:27.92,N:40.40,E:28.04};
 const inPilot=p=>p[0]>=PILOT.S&&p[0]<=PILOT.N&&p[1]>=PILOT.W&&p[1]<=PILOT.E;
@@ -209,15 +259,17 @@ function drawObs(){
     const m=L.marker([o.lat,o.lng],{opacity:isDead(o)?.35:1,icon:L.divIcon({className:"",html:'<div class="pin">'+t[2]+'</div>',iconSize:[32,32],iconAnchor:[16,16]})});
     const box=document.createElement("div");
     box.innerHTML=`<b>${t[0]}</b>${o.temp?" <small>(4 saatlik)</small>":""}<br>Var: ${o.ok||0} · Yok: ${o.no||0}<br>`;
-    const mk=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.style.margin="6px 5px 0 0";b.onclick=()=>{fn();save();drawObs();map.closePopup()};box.appendChild(b)};
-    mk("Hâlâ var",()=>{o.ok=(o.ok||0)+1});
-    mk("Artık yok",()=>{o.no=(o.no||0)+1});
-    mk("Sil",()=>{obs.splice(i,1);$("pill").textContent="Engel silindi."});
+    const mk=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.style.margin="6px 5px 0 0";b.onclick=()=>{fn();map.closePopup()};box.appendChild(b)};
+    mk("Hâlâ var",()=>voteObs(o,"ok"));
+    mk("Artık yok",()=>voteObs(o,"no"));
+    mk("Sil",()=>{delObs(o,i);$("pill").textContent="Engel silindi."});
     m.bindPopup(box);m.addTo(obsLayer);
     L.circle([o.lat,o.lng],{radius:RADIUS,color:isDead(o)?"#888":"#b83227",weight:1,fillOpacity:.08}).addTo(obsLayer);
   });
 }
 drawObs();
+syncCloud();
+setInterval(syncCloud,30000);
 
 $("to").addEventListener("focus",()=>{
   $("fromBar").classList.add("open");
@@ -256,8 +308,7 @@ $("bObsToggle").onclick=()=>{
 
 $("bQuickObs").onclick=()=>{
   if(!myPos){$("pill").textContent="Konum bekleniyor, önce 📍 bas.";updateGps(false);return}
-  obs.push({lat:myPos[0],lng:myPos[1],t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
-  save();drawObs();
+  addObs({lat:myPos[0],lng:myPos[1],t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
   $("pill").textContent="Konumuna "+TYPES[selectedObsType][0]+" eklendi!";
 };
 
@@ -331,7 +382,7 @@ $("tFeed").onclick=()=>{
   setTab("tFeed");
   const activeObs=obs.filter(o=>!isDead(o));
   if(!activeObs.length){
-    openDrawer(`<h4>📋 Bildirilen Engeller</h4><div style="font-size:.85rem">Henüz kullanıcı tarafından eklenmiş aktif engel yok. Sol üstteki ➕ butonuyla ekleyebilirsin.</div>`);
+    openDrawer(`<h4>📋 Bildirilen Engeller</h4><div style="font-size:.85rem">Henüz topluluk tarafından eklenmiş aktif engel yok. Sol üstteki ➕ butonuyla ekleyebilirsin.</div>`);
     return;
   }
   let list=activeObs.slice().reverse().map(o=>{
@@ -341,7 +392,7 @@ $("tFeed").onclick=()=>{
       <button class="dBtn" onclick="map.setView([${o.lat},${o.lng}],18);closeDrawer()">Göster</button>
     </div>`;
   }).join("");
-  openDrawer(`<h4>📋 Son Eklenen Engeller (${activeObs.length})</h4>${list}`);
+  openDrawer(`<h4>📋 Topluluk Engelleri (${activeObs.length})</h4>${list}`);
 };
 
 $("tSet").onclick=()=>{
@@ -349,18 +400,18 @@ $("tSet").onclick=()=>{
   openDrawer(`
     <h4>⚙️ Ayarlar</h4>
     <button class="dBtn" id="bVoice">${voiceOn?"🔊 Sesli Tarif: Açık":"🔇 Sesli Tarif: Kapalı"}</button>
+    <button class="dBtn" id="bSync">🔄 Bulutla Eşitle</button>
     <button class="dBtn" id="bExp">⬇️ Engelleri İndir</button>
     <button class="dBtn" id="bImp">⬆️ Engelleri Yükle</button>
-    <button class="dBtn bad" id="bWipe">🗑️ Kendi Engellerimi Sil</button>
   `);
   $("bVoice").onclick=()=>{voiceOn=!voiceOn;$("tSet").click()};
+  $("bSync").onclick=()=>{syncCloud();$("pill").textContent="Bulut verileri güncellendi.";closeDrawer()};
   $("bExp").onclick=()=>{
     const a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([JSON.stringify(obs,null,1)],{type:"application/json"}));
     a.download="engeller.json";a.click();
   };
   $("bImp").onclick=()=>$("file").click();
-  $("bWipe").onclick=()=>{obs=[];save();drawObs();$("pill").textContent="Kayıtlı engeller temizlendi.";closeDrawer()};
 };
 
 let pts=[];
@@ -370,9 +421,8 @@ function mark(i,p){
 
 map.on("click",e=>{
   if(mode==="obs"){
-    obs.push({lat:e.latlng.lat,lng:e.latlng.lng,t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
-    save();drawObs();
-    $("pill").textContent=TYPES[selectedObsType][0]+" eklendi.";
+    addObs({lat:e.latlng.lat,lng:e.latlng.lng,t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
+    $("pill").textContent=TYPES[selectedObsType][0]+" buluta eklendi.";
     return;
   }
   closeDrawer();
@@ -427,8 +477,12 @@ $("file").onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
     const arr=JSON.parse(await f.text());
-    obs.push(...arr.filter(o=>typeof o.lat==="number"&&typeof o.lng==="number"&&TYPES[o.t]));
-    save();drawObs();$("pill").textContent="Engeller yüklendi.";
+    for(const o of arr){
+      if(typeof o.lat==="number"&&typeof o.lng==="number"&&TYPES[o.t]){
+        await addObs({lat:o.lat,lng:o.lng,t:o.t,ok:0,no:0,ts:Date.now(),temp:!!TYPES[o.t][3]});
+      }
+    }
+    $("pill").textContent="Engeller buluta yüklendi.";
   }catch(err){$("pill").textContent="Dosya okunamadı."}
   e.target.value="";
 };
