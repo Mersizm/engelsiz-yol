@@ -58,10 +58,11 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 .miniFab{
   width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);
   font-size:1.1rem;box-shadow:0 2px 8px rgba(0,0,0,.2);cursor:pointer;
-  display:flex;align-items:center;justify-content:center
+  display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s
 }
 .miniFab.obs{background:var(--bad);color:#fff;border:none}
 .miniFab.obs.active{background:var(--ink)}
+.miniFab.radarOn{background:var(--ok);color:#fff;border:none;box-shadow:0 0 0 3px rgba(31,138,91,.35)}
 #pill{
   background:rgba(18,53,91,.88);color:#fff;font-size:.75rem;padding:4px 10px;
   border-radius:14px;pointer-events:auto;max-width:58%;text-align:center;margin-top:4px
@@ -138,6 +139,7 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
   <div class="sideCol">
     <button class="miniFab obs" id="bObsToggle" title="Engel Ekle / Çıkar">➕</button>
     <button class="miniFab" id="bQuickObs" title="Bulunduğum Yere Hızlı Engel">⚠️</button>
+    <button class="miniFab" id="bRadar" title="Kör Nokta Koruma Radarı (20m Uyarı)">🛡️</button>
   </div>
   <div id="pill">Bandırma haritası hazır</div>
   <div class="sideCol">
@@ -302,6 +304,69 @@ function drawObs(){
 drawObs();
 syncCloud();
 setInterval(syncCloud,30000);
+
+// === KÖR NOKTA KORUMA RADARI (20m YAKLAŞIM UYARISI) ===
+let radarOn=false, radarWatchId=null;
+const alertedObs=new Set();
+
+function isObsAhead(uLat,uLng,heading,oLat,oLng){
+  if(heading===null || isNaN(heading))return true;
+  const rad=Math.PI/180;
+  const y=Math.sin((oLng-uLng)*rad)*Math.cos(oLat*rad);
+  const x=Math.cos(uLat*rad)*Math.sin(oLat*rad)-Math.sin(uLat*rad)*Math.cos(oLat*rad)*Math.cos((oLng-uLng)*rad);
+  const bearing=((Math.atan2(y,x)*180/Math.PI)+360)%360;
+  const diff=Math.abs(((bearing-heading+540)%360)-180);
+  return diff<=65; // Sadece gidiş yönündeki 130 derecelik açı içindeki engeller
+}
+
+function checkBlindSpotRadar(lat,lng,heading){
+  if(!radarOn)return;
+  const allObstacles=obs.concat(osmObs);
+  for(let i=0;i<allObstacles.length;i++){
+    const o=allObstacles[i];
+    if(isDead(o))continue;
+    const key=o.id||("loc_"+o.lat.toFixed(5)+"_"+o.lng.toFixed(5));
+    const dist=map.distance([lat,lng],[o.lat,o.lng]);
+
+    if(dist>50){
+      alertedObs.delete(key);
+      continue;
+    }
+
+    if(dist<=20 && !alertedObs.has(key) && isObsAhead(lat,lng,heading,o.lat,o.lng)){
+      alertedObs.add(key);
+      const label=(TYPES[o.t]||TYPES.zemin)[0].toLowerCase();
+      if("vibrate" in navigator)navigator.vibrate([400,150,400]);
+      $("pill").textContent=`⚠️ ${Math.round(dist)}m ileride: ${label}`;
+      speak(`Dikkat, ${Math.round(dist)} metre ileride ${label} bulunuyor.`);
+      break;
+    }
+  }
+}
+
+$("bRadar").onclick=()=>{
+  radarOn=!radarOn;
+  $("bRadar").classList.toggle("radarOn",radarOn);
+  if(radarOn){
+    alertedObs.clear();
+    if("vibrate" in navigator)navigator.vibrate(120);
+    $("pill").textContent="🛡️ Koruma radarı aktif (20m)";
+    speak("Kör nokta koruma radarı açıldı.");
+    if(!navActive && navigator.geolocation){
+      if(radarWatchId!==null)navigator.geolocation.clearWatch(radarWatchId);
+      radarWatchId=navigator.geolocation.watchPosition(p=>{
+        const q=[p.coords.latitude,p.coords.longitude];
+        if(!inPilot(q))return;
+        setMeMarker(q);
+        checkBlindSpotRadar(q[0],q[1],p.coords.heading);
+      },()=>{},{enableHighAccuracy:true,maximumAge:1500,timeout:8000});
+    }
+  }else{
+    if(radarWatchId!==null){navigator.geolocation.clearWatch(radarWatchId);radarWatchId=null}
+    $("pill").textContent="Koruma radarı kapatıldı.";
+  }
+};
+// === KÖR NOKTA KORUMA RADARI SONU ===
 
 $("to").addEventListener("focus",()=>{
   if(navActive)return;
@@ -655,6 +720,7 @@ function startNav(){
   if(!activeRoute)return;
   if(!navigator.geolocation){$("pill").textContent="GPS desteklenmiyor.";return}
   navActive=true;lastSpokenStep=-1;
+  if(radarWatchId!==null){navigator.geolocation.clearWatch(radarWatchId);radarWatchId=null}
   closeDrawer();closeFromBar();
   $("searchForm").style.display="none";
   $("navBanner").classList.add("open");
@@ -671,6 +737,7 @@ function startNav(){
     if(!inPilot(q))return;
     setMeMarker(q);
     map.setView(q,18);
+    checkBlindSpotRadar(q[0],q[1],p.coords.heading);
 
     const dest=pts[1];
     const rem=map.distance(q,dest);
@@ -724,6 +791,14 @@ function stopNav(){
   $("searchForm").style.display="flex";
   $("subControls").classList.remove("shifted");
   $("pill").textContent="Navigasyon sonlandırıldı.";
+  if(radarOn && navigator.geolocation){
+    radarWatchId=navigator.geolocation.watchPosition(p=>{
+      const q=[p.coords.latitude,p.coords.longitude];
+      if(!inPilot(q))return;
+      setMeMarker(q);
+      checkBlindSpotRadar(q[0],q[1],p.coords.heading);
+    },()=>{},{enableHighAccuracy:true,maximumAge:1500,timeout:8000});
+  }
 }
 $("bStopNav").onclick=stopNav;
 
