@@ -72,6 +72,7 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 .miniFab.obs{background:var(--bad);color:#fff;border:none}
 .miniFab.obs.active{background:var(--ink)}
 .miniFab.radarOn{background:var(--ok);color:#fff;border:none;box-shadow:0 0 0 3px rgba(31,138,91,.35)}
+.miniFab.imuOn{background:var(--warn);color:#fff;border:none;box-shadow:0 0 0 3px rgba(199,106,0,.35)}
 #pill{
   background:rgba(18,53,91,.88);color:#fff;font-size:.75rem;padding:4px 10px;
   border-radius:14px;pointer-events:auto;max-width:58%;text-align:center;margin-top:4px
@@ -114,6 +115,7 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
 .pin{font-size:18px;line-height:28px;text-align:center;background:#fff;border:2px solid var(--bad);border-radius:50%;width:32px;height:32px}
 .pin.osm{border:2px dashed #12355b}
 .pin.poi{border:2px solid var(--ok)}
+.pin.pending{border:2px dotted var(--warn);opacity:.65}
 .ab{font-weight:700;color:#fff;background:var(--ink);border-radius:50%;width:28px;height:28px;line-height:28px;text-align:center;font-size:.82rem}
 .meDot{
   width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;
@@ -150,6 +152,7 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
     <button class="miniFab obs" id="bObsToggle" title="Engel Ekle / Çıkar">➕</button>
     <button class="miniFab" id="bQuickObs" title="Bulunduğum Yere Hızlı Engel">⚠️</button>
     <button class="miniFab" id="bRadar" title="Kör Nokta Koruma Radarı (20m Uyarı)">🛡️</button>
+    <button class="miniFab" id="bImu" title="Pasif Zemin Tomografisi (5 Kişi Onaylı)">📡</button>
   </div>
   <div id="pill">Bandırma haritası hazır</div>
   <div class="sideCol">
@@ -184,14 +187,17 @@ const TYPES={
   dar:["Dar geçit",7,"↔️",false],
   kaldirim:["Kaldırım yok",6,"🚧",false],
   egim:["Dik eğim",6,"⛰️",false],
-  zemin:["Bozuk zemin",4,"🕳️",false],
+  zemin:["Bozuk zemin (Sensör)",5,"🕳️",false],
   uygunsuz:["Erişilemez yol",9,"🚫",false]
 };
 const RADIUS=25, PENALTY=60, SPEED=1.1, TEMP_MS=4*60*60*1000;
+const CONSENSUS_MIN=5; // Sensör tespitinin kesin engel sayılması için gereken minimum onay sayısı
 const $=id=>document.getElementById(id);
 
 const isExpired=o=>o.temp && o.ts && (Date.now()-o.ts > TEMP_MS);
-const isDead=o=>isExpired(o) || ((o.no||0)-(o.ok||0)>=2);
+// Otomatik sensör adayları (auto:true) en az 5 kişi onaylamadan rota cezasına dahil edilmez
+const isUnconfirmedAuto=o=>o.auto && ((o.ok||0) < CONSENSUS_MIN);
+const isDead=o=>isExpired(o) || isUnconfirmedAuto(o) || ((o.no||0)-(o.ok||0)>=2);
 const weight=o=>0.5+((o.ok||0)+1)/((o.ok||0)+(o.no||0)+2);
 
 let obs=[];
@@ -214,7 +220,11 @@ async function addObs(item){
     const r=await fetch(SB_URL,{
       method:"POST",
       headers:{...SB_HDR,"Prefer":"return=representation"},
-      body:JSON.stringify({lat:item.lat,lng:item.lng,t:item.t,ok:0,no:0,temp:!!item.temp,ts:item.ts})
+      body:JSON.stringify({
+        lat:item.lat,lng:item.lng,t:item.t,
+        ok:item.ok||0,no:item.no||0,
+        temp:!!item.temp,ts:item.ts
+      })
     });
     if(r.ok){
       const saved=await r.json();
@@ -300,20 +310,100 @@ function drawObs(){
   obs.forEach((o,i)=>{
     if(isExpired(o))return;
     const t=TYPES[o.t]||TYPES.zemin;
-    const m=L.marker([o.lat,o.lng],{opacity:isDead(o)?.35:1,icon:L.divIcon({className:"",html:'<div class="pin">'+t[2]+'</div>',iconSize:[32,32],iconAnchor:[16,16]})});
+    const pending=isUnconfirmedAuto(o);
+    const pinCls=pending?"pin pending":"pin";
+    const m=L.marker([o.lat,o.lng],{
+      opacity:isDead(o)&&!pending?.35:1,
+      icon:L.divIcon({className:"",html:`<div class="${pinCls}">${t[2]}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
+    });
     const box=document.createElement("div");
-    box.innerHTML=`<b>${t[0]}</b>${o.temp?" <small>(4 saatlik)</small>":""}<br>Var: ${o.ok||0} · Yok: ${o.no||0}<br>`;
+    const statusTxt=pending?`<br><small style="color:#c76a00">⏳ Sensör Adayı (${o.ok||0}/${CONSENSUS_MIN} kişi doğrulaması bekleniyor)</small>`:"";
+    box.innerHTML=`<b>${t[0]}</b>${o.temp?" <small>(4 saatlik)</small>":""}${statusTxt}<br>Onay: ${o.ok||0} · Yok: ${o.no||0}<br>`;
     const mk=(txt,fn)=>{const b=document.createElement("button");b.textContent=txt;b.style.margin="6px 5px 0 0";b.onclick=()=>{fn();map.closePopup()};box.appendChild(b)};
     mk("Hâlâ var",()=>voteObs(o,"ok"));
     mk("Artık yok",()=>voteObs(o,"no"));
     mk("Sil",()=>{delObs(o,i);$("pill").textContent="Engel silindi."});
     m.bindPopup(box);m.addTo(obsLayer);
-    L.circle([o.lat,o.lng],{radius:RADIUS,color:isDead(o)?"#888":"#b83227",weight:1,fillOpacity:.08}).addTo(obsLayer);
+    if(!pending){
+      L.circle([o.lat,o.lng],{radius:RADIUS,color:isDead(o)?"#888":"#b83227",weight:1,fillOpacity:.08}).addTo(obsLayer);
+    }
   });
 }
 drawObs();
 syncCloud();
 setInterval(syncCloud,30000);
+
+// === PASİF KALDIRIM KALİTESİ TOMOGRAFİSİ (5 KİŞİ DOĞRULAMALI İVMEÖLÇER) ===
+let imuOn=false, imuLastReport=0;
+const IMU_THRESHOLD=6.8; // m/s^2 yerçekimi arındırılmış ani sarsıntı/darbe eşiği
+const IMU_CLUSTER_M=12;  // 12 metre yarıçap içindeki sarsıntılar aynı noktada birleşir
+const votedCells=JSON.parse(localStorage.getItem("imu_voted")||"{}");
+
+function canDeviceVoteCell(cellKey){
+  const now=Date.now();
+  if(votedCells[cellKey] && now-votedCells[cellKey]<30*60*1000)return false; // Aynı cihaz 30 dk içinde tekrar oy veremez
+  votedCells[cellKey]=now;
+  try{localStorage.setItem("imu_voted",JSON.stringify(votedCells))}catch(e){}
+  return true;
+}
+
+async function reportSensorBump(lat,lng,mag){
+  if(!inPilot([lat,lng]))return;
+  const cellKey=`${lat.toFixed(4)}_${lng.toFixed(4)}`; // ~11m ızgara hücresi
+  if(!canDeviceVoteCell(cellKey))return;
+
+  // 12 metre yakında mevcut bir 'zemin' kaydı/adayı var mı kontrol et
+  const existing=obs.find(o=>o.t==="zemin" && !isExpired(o) && map.distance([lat,lng],[o.lat,o.lng])<=IMU_CLUSTER_M);
+  if(existing){
+    await voteObs(existing,"ok");
+    const count=existing.ok||1;
+    if(count===CONSENSUS_MIN){
+      $("pill").textContent=`✅ Bozuk zemin ${CONSENSUS_MIN} kişiyle kesinleşti!`;
+    }else if(count<CONSENSUS_MIN){
+      $("pill").textContent=`📡 Zemin sarsıntısı kaydedildi (${count}/${CONSENSUS_MIN} onay)`;
+    }
+  }else{
+    const newItem={lat,lng,t:"zemin",ok:1,no:0,ts:Date.now(),temp:false,auto:true};
+    await addObs(newItem);
+    $("pill").textContent=`📡 Yeni zemin adayı eklendi (1/${CONSENSUS_MIN} onay)`;
+  }
+}
+
+function handleDeviceMotion(e){
+  if(!imuOn || !myPos)return;
+  const acc=e.acceleration; // Yerçekimsiz lineer ivme
+  if(!acc || acc.x===null)return;
+  const mag=Math.hypot(acc.x||0,acc.y||0,acc.z||0);
+
+  // Telefon düşmesi (>22 m/s^2) ile gerçek zemin sarsıntısı (6.8 - 22 m/s^2) ayrımı
+  if(mag>=IMU_THRESHOLD && mag<=22 && Date.now()-imuLastReport>4000){
+    imuLastReport=Date.now();
+    reportSensorBump(myPos[0],myPos[1],mag);
+  }
+}
+
+async function toggleImuTomography(forceState){
+  const target=typeof forceState==="boolean"?forceState:!imuOn;
+  if(target){
+    if(typeof DeviceMotionEvent!=="undefined" && typeof DeviceMotionEvent.requestPermission==="function"){
+      try{
+        const perm=await DeviceMotionEvent.requestPermission();
+        if(perm!=="granted"){$("pill").textContent="İvmeölçer izni reddedildi.";return}
+      }catch(e){return}
+    }
+    imuOn=true;
+    window.addEventListener("devicemotion",handleDeviceMotion);
+    $("bImu").classList.add("imuOn");
+    $("pill").textContent="📡 Zemin tomografisi açık (5 onaylı)";
+    updateGps(false);
+  }else{
+    imuOn=false;
+    window.removeEventListener("devicemotion",handleDeviceMotion);
+    $("bImu").classList.remove("imuOn");
+    $("pill").textContent="Zemin tomografisi kapatıldı.";
+  }
+}
+$("bImu").onclick=()=>toggleImuTomography();
 
 // === KÖR NOKTA KORUMA RADARI (20m YAKLAŞIM UYARISI) ===
 let radarOn=false, radarWatchId=null;
@@ -534,19 +624,21 @@ $("tPoi").onclick=()=>{
 
 $("tFeed").onclick=()=>{
   setTab("tFeed");
-  const activeObs=obs.filter(o=>!isDead(o));
+  const activeObs=obs.filter(o=>!isExpired(o));
   if(!activeObs.length){
     openDrawer(`<h4>📋 Bildirilen Engeller</h4><div style="font-size:.85rem">Henüz topluluk tarafından eklenmiş aktif engel yok. Sol üstteki ➕ butonuyla ekleyebilirsin.</div>`);
     return;
   }
   let list=activeObs.slice().reverse().map(o=>{
     const t=TYPES[o.t]||TYPES.zemin;
+    const pending=isUnconfirmedAuto(o);
+    const tag=pending?` <small style="color:#c76a00">(Aday: ${o.ok||0}/${CONSENSUS_MIN})</small>`:` <small>(Onay: ${o.ok||0})</small>`;
     return `<div class="listItem">
-      <span>${t[2]} <b>${t[0]}</b> <small>(Var: ${o.ok||0})</small></span>
+      <span>${t[2]} <b>${t[0]}</b>${tag}</span>
       <button class="dBtn" onclick="map.setView([${o.lat},${o.lng}],18);closeDrawer()">Göster</button>
     </div>`;
   }).join("");
-  openDrawer(`<h4>📋 Topluluk Engelleri (${activeObs.length})</h4>${list}`);
+  openDrawer(`<h4>📋 Topluluk & Sensör Engelleri (${activeObs.length})</h4>${list}`);
 };
 
 $("tSet").onclick=()=>{
@@ -776,6 +868,7 @@ function startNav(){
   if(!navigator.geolocation){$("pill").textContent="GPS desteklenmiyor.";return}
   navActive=true;lastSpokenStep=-1;
   if(radarWatchId!==null){navigator.geolocation.clearWatch(radarWatchId);radarWatchId=null}
+  if(!imuOn)toggleImuTomography(true);
   closeDrawer();closeFromBar();
   $("searchForm").style.display="none";
   $("navBanner").classList.add("open");
