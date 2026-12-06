@@ -295,15 +295,31 @@ updateGps(true);
 
 const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup();
 
-const POIS=[
-  {lat:40.3525,lng:27.9768,name:"Cumhuriyet Meydanı Engelsiz WC & Şarj",ic:"🚻"},
-  {lat:40.3541,lng:27.9715,name:"Bandırma İDO İskelesi Rampalı Giriş",ic:"⛴️"},
-  {lat:40.3489,lng:27.9812,name:"Bandırma Tren Garı Erişilebilir Geçiş",ic:"🚆"}
-];
-POIS.forEach(p=>{
-  L.marker([p.lat,p.lng],{icon:L.divIcon({className:"",html:'<div class="pin poi">'+p.ic+'</div>',iconSize:[32,32],iconAnchor:[16,16]})})
-   .bindPopup("<b>"+p.name+"</b>").addTo(poiLayer);
-});
+async function loadAccessibleToilets(){
+  const b=`(${PILOT.S},${PILOT.W},${PILOT.N},${PILOT.E})`;
+  const q=`[out:json][timeout:25];(
+    node["amenity"="toilets"]["wheelchair"~"^(yes|designated)$"]${b};
+    way["amenity"="toilets"]["wheelchair"~"^(yes|designated)$"]${b};
+    node["toilets:wheelchair"="yes"]${b};
+    way["toilets:wheelchair"="yes"]${b};
+  );out center;`;
+
+  try{
+    const j=await overpass(q,25000);
+    (j.elements||[]).forEach(el=>{
+      const lat=el.lat||(el.center&&el.center.lat);
+      const lng=el.lon||(el.center&&el.center.lon);
+      if(!lat||!lng)return;
+      const t=el.tags||{};
+      const name=t.name||t["name:tr"]||(t.amenity==="toilets"?"Engelli Tuvaleti":"Erişilebilir WC Bulunan Tesis");
+      const fee=t.fee==="yes"?" · Ücretli":(t.fee==="no"?" · Ücretsiz":"");
+      L.marker([lat,lng],{
+        icon:L.divIcon({className:"",html:'<div class="pin poi">🚻</div>',iconSize:[32,32],iconAnchor:[16,16]})
+      }).bindPopup(`<b>🚻 ${name}</b><br><small>Kaynak: OpenStreetMap${fee}</small>`).addTo(poiLayer);
+    });
+  }catch(e){}
+}
+loadAccessibleToilets();
 
 function drawObs(){
   obsLayer.clearLayers();
