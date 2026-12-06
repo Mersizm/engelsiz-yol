@@ -37,6 +37,15 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 #fromBar{display:none}
 #fromBar.open{display:flex}
 
+.acList{
+  background:#fff;border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 4px 14px rgba(0,0,0,.18);max-height:190px;overflow-y:auto;display:none
+}
+.acList.open{display:block}
+.acItem{padding:10px 14px;border-bottom:1px solid #edf0f5;font-size:.88rem;cursor:pointer}
+.acItem:last-child{border-bottom:none}
+.acItem:active{background:#eef2f7}
+
 #navBanner{
   display:none;background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px;
   box-shadow:0 4px 16px rgba(0,0,0,.28);align-items:center;justify-content:space-between;gap:10px
@@ -126,6 +135,7 @@ select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--i
     <input id="from" placeholder="Başlangıç: Mevcut Konumum" autocomplete="off">
     <button type="button" id="bUseGps" title="Mevcut Konumum">📍</button>
   </div>
+  <div id="acBox" class="acList"></div>
   <div id="navBanner">
     <div>
       <div id="navStepTxt">🧭 Navigasyon aktif</div>
@@ -316,7 +326,7 @@ function isObsAhead(uLat,uLng,heading,oLat,oLng){
   const x=Math.cos(uLat*rad)*Math.sin(oLat*rad)-Math.sin(uLat*rad)*Math.cos(oLat*rad)*Math.cos((oLng-uLng)*rad);
   const bearing=((Math.atan2(y,x)*180/Math.PI)+360)%360;
   const diff=Math.abs(((bearing-heading+540)%360)-180);
-  return diff<=65; // Sadece gidiş yönündeki 130 derecelik açı içindeki engeller
+  return diff<=65;
 }
 
 function checkBlindSpotRadar(lat,lng,heading){
@@ -366,7 +376,50 @@ $("bRadar").onclick=()=>{
     $("pill").textContent="Koruma radarı kapatıldı.";
   }
 };
-// === KÖR NOKTA KORUMA RADARI SONU ===
+
+// === BAŞLANGIÇ & HEDEF OTOMATİK SOKAK ARAMA ===
+let customFrom=null, customTo=null, acTimer=null;
+
+async function searchPlaces(q){
+  const vb=[PILOT.W,PILOT.N,PILOT.E,PILOT.S].join(",");
+  const query=q.toLowerCase().includes("bandırma")?q:`${q}, Bandırma`;
+  const url=`https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=tr&countrycodes=tr&bounded=1&viewbox=${vb}&q=${encodeURIComponent(query)}`;
+  const r=await fetch(url);
+  return await r.json();
+}
+
+function attachAutocomplete(inputEl,isFrom){
+  inputEl.addEventListener("input",()=>{
+    if(isFrom)customFrom=null; else customTo=null;
+    clearTimeout(acTimer);
+    const val=inputEl.value.trim();
+    if(val.length<3){$("acBox").classList.remove("open");return}
+
+    acTimer=setTimeout(async()=>{
+      try{
+        const list=await searchPlaces(val);
+        if(!list.length){$("acBox").classList.remove("open");return}
+        $("acBox").innerHTML=list.map((item,idx)=>{
+          const shortName=item.display_name.split(",").slice(0,3).join(", ");
+          return `<div class="acItem" data-idx="${idx}">📍 ${shortName}</div>`;
+        }).join("");
+        $("acBox").classList.add("open");
+
+        $("acBox").querySelectorAll(".acItem").forEach(el=>{
+          el.onclick=()=>{
+            const picked=list[+el.dataset.idx];
+            const coords=[parseFloat(picked.lat),parseFloat(picked.lon)];
+            inputEl.value=picked.display_name.split(",").slice(0,2).join(", ");
+            if(isFrom)customFrom=coords; else customTo=coords;
+            $("acBox").classList.remove("open");
+          };
+        });
+      }catch(e){}
+    },350);
+  });
+}
+attachAutocomplete($("from"),true);
+attachAutocomplete($("to"),false);
 
 $("to").addEventListener("focus",()=>{
   if(navActive)return;
@@ -375,6 +428,7 @@ $("to").addEventListener("focus",()=>{
 });
 function closeFromBar(){
   $("fromBar").classList.remove("open");
+  $("acBox").classList.remove("open");
   if(!navActive)$("subControls").classList.remove("shifted");
 }
 
@@ -429,7 +483,9 @@ $("bLayer").onclick=()=>{
 };
 
 $("bUseGps").onclick=()=>{
+  customFrom=null;
   $("from").value="";$("from").placeholder="Başlangıç: Mevcut Konumum";
+  $("acBox").classList.remove("open");
   updateGps(true);$("pill").textContent="Başlangıç konumun seçildi.";
 };
 
@@ -457,7 +513,7 @@ $("tRoutes").onclick=()=>{
   `);
 };
 window.goPreset=(lat,lng,name)=>{
-  const start=myPos||[40.352,27.977];
+  const start=customFrom||myPos||[40.352,27.977];
   pts=[start,[lat,lng]];
   routeLayer.clearLayers();mark(0,pts[0]);mark(1,pts[1]);
   $("to").value=name;$("bClear").style.display="flex";
@@ -518,6 +574,7 @@ function mark(i,p){
 }
 
 map.on("click",e=>{
+  $("acBox").classList.remove("open");
   if(mode==="obs"){
     addObs({lat:e.latlng.lat,lng:e.latlng.lng,t:selectedObsType,ok:0,no:0,ts:Date.now(),temp:!!TYPES[selectedObsType][3]});
     $("pill").textContent=TYPES[selectedObsType][0]+" buluta eklendi.";
@@ -527,22 +584,19 @@ map.on("click",e=>{
 });
 
 async function geocode(q){
-  const vb=[PILOT.W,PILOT.N,PILOT.E,PILOT.S].join(",");
-  const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&countrycodes=tr&bounded=1&viewbox="+vb+"&q="+encodeURIComponent(q));
-  const j=await r.json();
-  return j.length?[parseFloat(j[0].lat),parseFloat(j[0].lon)]:null;
+  const list=await searchPlaces(q);
+  return list.length?[parseFloat(list[0].lat),parseFloat(list[0].lon)]:null;
 }
 
 $("searchForm").onsubmit=async e=>{
   e.preventDefault();
+  $("acBox").classList.remove("open");
   const toVal=$("to").value.trim(), fromVal=$("from").value.trim();
   if(!toVal){$("pill").textContent="Gideceğin yeri yaz.";return}
   $("pill").textContent="Rota aranıyor…";
   try{
-    let a=myPos;
-    if(fromVal)a=await geocode(fromVal);
-    else if(!a)a=[40.352,27.977];
-    const b=await geocode(toVal);
+    let a=customFrom||(fromVal?await geocode(fromVal):(myPos||[40.352,27.977]));
+    let b=customTo||await geocode(toVal);
     if(!a||!b){$("pill").textContent="Adres Bandırma içinde bulunamadı.";return}
     pts=[a,b];routeLayer.clearLayers();mark(0,a);mark(1,b);
     closeFromBar();$("bClear").style.display="flex";
@@ -552,6 +606,7 @@ $("searchForm").onsubmit=async e=>{
 
 $("bClear").onclick=()=>{
   stopNav();
+  customFrom=null;customTo=null;
   pts=[];$("to").value="";$("from").value="";routeLayer.clearLayers();closeDrawer();
   $("bClear").style.display="none";closeFromBar();
   $("pill").textContent="Rota temizlendi.";
