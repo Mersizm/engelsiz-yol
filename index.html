@@ -294,7 +294,7 @@ updateGps(true);
 
 const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup();
 
-// === OPENSTREETMAP ÜZERİNDEN ERİŞİLEBİLİR NOKTALAR (WC, ASANSÖR, PARK, ECZANE, HASTANE, ATM) ===
+// === HİBRİT ERİŞİLEBİLİR NOKTALAR (BANDIRMA REHBER + OPENSTREETMAP) ===
 let poiCount=0;
 const BASE_POIS=[
   {lat:40.3525,lng:27.9768,name:"Cumhuriyet Meydanı Engelsiz WC & Şarj",ic:"🚻",verified:true},
@@ -308,7 +308,7 @@ function addPoiMarker(lat,lng,ic,title,verified,src){
     ? `<small style="color:#1f8a5b">✅ Erişilebilirliği Doğrulanmış (${src})</small>`
     : `<small style="color:#c76a00">⚠️ Erişilebilirlik etiketi eksik (${src})</small>`;
   L.marker([lat,lng],{
-    opacity:verified?1:0.75,
+    opacity:verified?1:0.78,
     icon:L.divIcon({className:"",html:`<div class="pin poi">${ic}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
   }).bindPopup(`<b>${ic} ${title}</b><br>${badge}`).addTo(poiLayer);
 }
@@ -340,19 +340,11 @@ async function loadAccessiblePoints(){
       if(t.amenity==="toilets"){
         ic="🚻"; title=t.name||t["name:tr"]||"Kamu Tuvaleti";
       }else if(t.highway==="elevator"){
-        ic="🛗"; title=t.name||"Asansör";
+        ic="🛗"; title=t.name||t["name:tr"]||"Asansör";
       }else if(t.amenity==="hospital"||t.amenity==="clinic"){
         ic="🏥"; title=t.name||"Sağlık Kurumu";
       }
       addPoiMarker(lat,lng,ic,title,verified,"OpenStreetMap");
-    });
-  }catch(e){}
-}
-      poiCount++;
-      const fee=t.fee==="yes"?" · Ücretli":(t.fee==="no"?" · Ücretsiz":"");
-      L.marker([lat,lng],{
-        icon:L.divIcon({className:"",html:`<div class="pin poi">${ic}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
-      }).bindPopup(`<b>${ic} ${title}</b><br><small>Kaynak: OpenStreetMap${fee}</small>`).addTo(poiLayer);
     });
   }catch(e){}
 }
@@ -665,7 +657,7 @@ $("tPoi").onclick=()=>{
   showPoi=!showPoi;
   if(showPoi){
     poiLayer.addTo(map);
-    openDrawer(`<h4>♿ Erişilebilir Noktalar (${poiCount})</h4><div style="font-size:.85rem">Haritada yeşil ikonlarla OpenStreetMap üzerindeki engelli tuvaleti (🚻), asansör (🛗), engelli park yeri (🅿️), eczane/hastane (💊/🏥) ve ATM'ler (🏧) gösteriliyor.</div>`);
+    openDrawer(`<h4>♿ Erişilebilir Noktalar (${poiCount})</h4><div style="font-size:.85rem">Haritada yeşil ikonlarla Bandırma Rehber noktaları ve OpenStreetMap üzerindeki tuvaletler (🚻), asansörler (🛗) ve sağlık kurumları (🏥) gösteriliyor.</div>`);
   }else{
     map.removeLayer(poiLayer);closeDrawer();
     $("pill").textContent="Erişilebilir noktalar gizlendi.";
@@ -1056,7 +1048,11 @@ function show(shortest,shHits,best,autoStart=false){
   $("bStartNav").onclick=startNav;
   speak(summary);
 }
-if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+
+// Eski Service Worker önbelleğini temizle ki telefon her zaman güncel sürümü açsın
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(r=>r.unregister()));
+}
 </script>
 </body>
 </html>
