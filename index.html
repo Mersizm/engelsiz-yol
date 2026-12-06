@@ -81,7 +81,7 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 #drawer{
   position:fixed;left:10px;right:10px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:1001;
   background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;
-  box-shadow:0 4px 18px rgba(0,0,0,.2);display:none;max-height:44vh;overflow-y:auto;font-size:.9rem
+  box-shadow:0 4px 18px rgba(0,0,0,.2);display:none;max-height:48vh;overflow-y:auto;font-size:.9rem
 }
 #drawer.open{display:block}
 #drawer h4{margin:0 0 8px;font-size:.95rem}
@@ -95,6 +95,12 @@ html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-syst
 select.dSel{font:inherit;height:40px;border-radius:10px;border:1px solid var(--ink);padding:0 10px;width:100%;background:#fff;color:var(--ink)}
 .listItem{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .listItem:last-child{border-bottom:none}
+.chkRow{
+  display:flex;align-items:center;justify-content:space-between;padding:8px 4px;
+  border-bottom:1px solid #edf0f5;cursor:pointer;user-select:none
+}
+.chkRow:last-child{border-bottom:none}
+.chkRow input{width:20px;height:20px;accent-color:var(--ink);cursor:pointer}
 
 #bottomBar{
   position:fixed;left:0;right:0;bottom:0;z-index:1002;
@@ -292,31 +298,40 @@ function updateGps(center=false){
 }
 updateGps(true);
 
-const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup();
+const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup().addTo(map);
 
-// === HİBRİT ERİŞİLEBİLİR NOKTALAR (BANDIRMA REHBER + OPENSTREETMAP) ===
-let poiCount=0;
+// === HİBRİT ERİŞİLEBİLİR NOKTALAR & KATEGORİ FİLTRESİ ===
+const POI_CATS={
+  wc:{label:"Engelli / Kamu Tuvaletleri",ic:"🚻",on:true},
+  health:{label:"Hastane & Sağlık Kurumları",ic:"🏥",on:true},
+  transit:{label:"İskele, Gar & Ulaşım",ic:"⛴️",on:true},
+  elevator:{label:"Asansörler",ic:"🛗",on:true}
+};
+let allPois=[];
+
 const BASE_POIS=[
-  {lat:40.3525,lng:27.9768,name:"Cumhuriyet Meydanı Engelsiz WC & Şarj",ic:"🚻",verified:true},
-  {lat:40.3541,lng:27.9715,name:"Bandırma İDO İskelesi Rampalı Giriş",ic:"⛴️",verified:true},
-  {lat:40.3489,lng:27.9812,name:"Bandırma Tren Garı Erişilebilir Geçiş",ic:"🚆",verified:true}
+  {lat:40.3525,lng:27.9768,name:"Cumhuriyet Meydanı Engelsiz WC & Şarj",ic:"🚻",cat:"wc",verified:true,src:"Bandırma Rehber"},
+  {lat:40.3541,lng:27.9715,name:"Bandırma İDO İskelesi Rampalı Giriş",ic:"⛴️",cat:"transit",verified:true,src:"Bandırma Rehber"},
+  {lat:40.3489,lng:27.9812,name:"Bandırma Tren Garı Erişilebilir Geçiş",ic:"🚆",cat:"transit",verified:true,src:"Bandırma Rehber"}
 ];
 
-function addPoiMarker(lat,lng,ic,title,verified,src){
-  poiCount++;
-  const badge=verified
-    ? `<small style="color:#1f8a5b">✅ Erişilebilirliği Doğrulanmış (${src})</small>`
-    : `<small style="color:#c76a00">⚠️ Erişilebilirlik etiketi eksik (${src})</small>`;
-  L.marker([lat,lng],{
-    opacity:verified?1:0.78,
-    icon:L.divIcon({className:"",html:`<div class="pin poi">${ic}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
-  }).bindPopup(`<b>${ic} ${title}</b><br>${badge}`).addTo(poiLayer);
+function renderPois(){
+  poiLayer.clearLayers();
+  allPois.forEach(p=>{
+    if(!POI_CATS[p.cat] || !POI_CATS[p.cat].on)return;
+    const badge=p.verified
+      ? `<small style="color:#1f8a5b">✅ Erişilebilirliği Doğrulanmış (${p.src})</small>`
+      : `<small style="color:#c76a00">⚠️ Erişilebilirlik etiketi eksik (${p.src})</small>`;
+    L.marker([p.lat,p.lng],{
+      opacity:p.verified?1:0.8,
+      icon:L.divIcon({className:"",html:`<div class="pin poi">${p.ic}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
+    }).bindPopup(`<b>${p.ic} ${p.name}</b><br>${badge}`).addTo(poiLayer);
+  });
 }
 
 async function loadAccessiblePoints(){
-  poiLayer.clearLayers();
-  poiCount=0;
-  BASE_POIS.forEach(p=>addPoiMarker(p.lat,p.lng,p.ic,p.name,p.verified,"Bandırma Rehber"));
+  allPois=[...BASE_POIS];
+  renderPois();
 
   const b=`(${PILOT.S},${PILOT.W},${PILOT.N},${PILOT.E})`;
   const q=`[out:json][timeout:25];(
@@ -335,17 +350,18 @@ async function loadAccessiblePoints(){
       if(!lat||!lng)return;
       const t=el.tags||{};
       const verified=(t.wheelchair==="yes"||t.wheelchair==="designated"||t["toilets:wheelchair"]==="yes");
-      let ic="♿", title="Kamu Noktası";
+      let ic="♿", name="Kamu Noktası", cat="wc";
 
       if(t.amenity==="toilets"){
-        ic="🚻"; title=t.name||t["name:tr"]||"Kamu Tuvaleti";
+        ic="🚻"; name=t.name||t["name:tr"]||"Kamu Tuvaleti"; cat="wc";
       }else if(t.highway==="elevator"){
-        ic="🛗"; title=t.name||t["name:tr"]||"Asansör";
+        ic="🛗"; name=t.name||t["name:tr"]||"Asansör"; cat="elevator";
       }else if(t.amenity==="hospital"||t.amenity==="clinic"){
-        ic="🏥"; title=t.name||"Sağlık Kurumu";
+        ic="🏥"; name=t.name||"Sağlık Kurumu"; cat="health";
       }
-      addPoiMarker(lat,lng,ic,title,verified,"OpenStreetMap");
+      allPois.push({lat,lng,name,ic,cat,verified,src:"OpenStreetMap"});
     });
+    renderPois();
   }catch(e){}
 }
 
@@ -564,7 +580,7 @@ function closeFromBar(){
   if(!navActive)$("subControls").classList.remove("shifted");
 }
 
-let mode="route", selectedObsType="merdiven", showPoi=false, voiceOn=true;
+let mode="route", selectedObsType="merdiven", showOsmObs=true, voiceOn=true;
 const drawer=$("drawer");
 function openDrawer(html){drawer.innerHTML=html;drawer.classList.add("open")}
 function closeDrawer(){drawer.classList.remove("open")}
@@ -652,16 +668,44 @@ window.goPreset=(lat,lng,name)=>{
   closeDrawer();setTab("tHome");findRoute();
 };
 
+// === NOKTALAR KATMAN FİLTRE PANELİ ===
+function renderPoiDrawer(){
+  let rows="";
+  for(const k in POI_CATS){
+    const c=POI_CATS[k];
+    const cnt=allPois.filter(p=>p.cat===k).length;
+    rows+=`<label class="chkRow">
+      <span>${c.ic} <b>${c.label}</b> <small>(${cnt})</small></span>
+      <input type="checkbox" data-cat="${k}" ${c.on?"checked":""}>
+    </label>`;
+  }
+  rows+=`<label class="chkRow">
+    <span>🪜 <b>Yol Engelleri (Merdiven/Bordür/Zemin)</b> <small>(${osmObs.length + obs.length})</small></span>
+    <input type="checkbox" id="chkAllObs" ${showOsmObs?"checked":""}>
+  </label>`;
+
+  openDrawer(`
+    <h4>♿ Harita İşaretleri & Katmanlar</h4>
+    <div style="font-size:.8rem;color:#5a6b82;margin-bottom:4px">Haritada görmek istediğin işaretleri seç veya kapat:</div>
+    ${rows}
+  `);
+
+  drawer.querySelectorAll("input[data-cat]").forEach(cb=>{
+    cb.onchange=()=>{
+      POI_CATS[cb.dataset.cat].on=cb.checked;
+      renderPois();
+    };
+  });
+  $("chkAllObs").onchange=e=>{
+    showOsmObs=e.target.checked;
+    if(showOsmObs){osmLayer.addTo(map);obsLayer.addTo(map)}
+    else{map.removeLayer(osmLayer);map.removeLayer(obsLayer)}
+  };
+}
+
 $("tPoi").onclick=()=>{
   setTab("tPoi");
-  showPoi=!showPoi;
-  if(showPoi){
-    poiLayer.addTo(map);
-    openDrawer(`<h4>♿ Erişilebilir Noktalar (${poiCount})</h4><div style="font-size:.85rem">Haritada yeşil ikonlarla Bandırma Rehber noktaları ve OpenStreetMap üzerindeki tuvaletler (🚻), asansörler (🛗) ve sağlık kurumları (🏥) gösteriliyor.</div>`);
-  }else{
-    map.removeLayer(poiLayer);closeDrawer();
-    $("pill").textContent="Erişilebilir noktalar gizlendi.";
-  }
+  renderPoiDrawer();
 };
 
 $("tFeed").onclick=()=>{
@@ -1049,7 +1093,6 @@ function show(shortest,shHits,best,autoStart=false){
   speak(summary);
 }
 
-// Eski Service Worker önbelleğini temizle ki telefon her zaman güncel sürümü açsın
 if("serviceWorker" in navigator){
   navigator.serviceWorker.getRegistrations().then(regs=>regs.forEach(r=>r.unregister()));
 }
