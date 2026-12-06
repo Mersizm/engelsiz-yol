@@ -296,45 +296,58 @@ const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), 
 
 // === OPENSTREETMAP ÜZERİNDEN ERİŞİLEBİLİR NOKTALAR (WC, ASANSÖR, PARK, ECZANE, HASTANE, ATM) ===
 let poiCount=0;
+const BASE_POIS=[
+  {lat:40.3525,lng:27.9768,name:"Cumhuriyet Meydanı Engelsiz WC & Şarj",ic:"🚻",verified:true},
+  {lat:40.3541,lng:27.9715,name:"Bandırma İDO İskelesi Rampalı Giriş",ic:"⛴️",verified:true},
+  {lat:40.3489,lng:27.9812,name:"Bandırma Tren Garı Erişilebilir Geçiş",ic:"🚆",verified:true}
+];
+
+function addPoiMarker(lat,lng,ic,title,verified,src){
+  poiCount++;
+  const badge=verified
+    ? `<small style="color:#1f8a5b">✅ Erişilebilirliği Doğrulanmış (${src})</small>`
+    : `<small style="color:#c76a00">⚠️ Erişilebilirlik etiketi eksik (${src})</small>`;
+  L.marker([lat,lng],{
+    opacity:verified?1:0.75,
+    icon:L.divIcon({className:"",html:`<div class="pin poi">${ic}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
+  }).bindPopup(`<b>${ic} ${title}</b><br>${badge}`).addTo(poiLayer);
+}
+
 async function loadAccessiblePoints(){
+  poiLayer.clearLayers();
+  poiCount=0;
+  BASE_POIS.forEach(p=>addPoiMarker(p.lat,p.lng,p.ic,p.name,p.verified,"Bandırma Rehber"));
+
   const b=`(${PILOT.S},${PILOT.W},${PILOT.N},${PILOT.E})`;
   const q=`[out:json][timeout:25];(
-    node["amenity"="toilets"]["wheelchair"~"^(yes|designated)$"]${b};
-    way["amenity"="toilets"]["wheelchair"~"^(yes|designated)$"]${b};
-    node["toilets:wheelchair"="yes"]${b};
-    way["toilets:wheelchair"="yes"]${b};
+    node["amenity"="toilets"]${b};
+    way["amenity"="toilets"]${b};
     node["highway"="elevator"]${b};
-    node["capacity:disabled"]${b};
-    way["capacity:disabled"]${b};
-    node["amenity"~"^(pharmacy|bank|atm|hospital|clinic)$"]["wheelchair"="yes"]${b};
-    way["amenity"~"^(pharmacy|bank|atm|hospital|clinic)$"]["wheelchair"="yes"]${b};
+    node["amenity"~"^(hospital|clinic)$"]${b};
+    way["amenity"~"^(hospital|clinic)$"]${b};
   );out center;`;
 
   try{
     const j=await overpass(q,25000);
-    poiLayer.clearLayers();
-    poiCount=0;
     (j.elements||[]).forEach(el=>{
       const lat=el.lat||(el.center&&el.center.lat);
       const lng=el.lon||(el.center&&el.center.lon);
       if(!lat||!lng)return;
       const t=el.tags||{};
-      let ic="♿", title="Erişilebilir Nokta";
+      const verified=(t.wheelchair==="yes"||t.wheelchair==="designated"||t["toilets:wheelchair"]==="yes");
+      let ic="♿", title="Kamu Noktası";
 
-      if(t.amenity==="toilets" || t["toilets:wheelchair"]==="yes"){
-        ic="🚻"; title=t.name||t["name:tr"]||"Engelli Tuvaleti";
+      if(t.amenity==="toilets"){
+        ic="🚻"; title=t.name||t["name:tr"]||"Kamu Tuvaleti";
       }else if(t.highway==="elevator"){
-        ic="🛗"; title=t.name||t["name:tr"]||"Erişilebilir Asansör";
-      }else if(t["capacity:disabled"]){
-        ic="🅿️"; title=t.name||`Engelli Park Yeri (${t["capacity:disabled"]} araç)`;
-      }else if(t.amenity==="pharmacy"){
-        ic="💊"; title=t.name||"Erişilebilir Eczane";
+        ic="🛗"; title=t.name||"Asansör";
       }else if(t.amenity==="hospital"||t.amenity==="clinic"){
-        ic="🏥"; title=t.name||"Erişilebilir Sağlık Kurumu";
-      }else if(t.amenity==="bank"||t.amenity==="atm"){
-        ic="🏧"; title=t.name||"Erişilebilir Banka / ATM";
+        ic="🏥"; title=t.name||"Sağlık Kurumu";
       }
-
+      addPoiMarker(lat,lng,ic,title,verified,"OpenStreetMap");
+    });
+  }catch(e){}
+}
       poiCount++;
       const fee=t.fee==="yes"?" · Ücretli":(t.fee==="no"?" · Ücretsiz":"");
       L.marker([lat,lng],{
