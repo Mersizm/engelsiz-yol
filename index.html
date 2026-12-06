@@ -191,11 +191,10 @@ const TYPES={
   uygunsuz:["Erişilemez yol",9,"🚫",false]
 };
 const RADIUS=25, PENALTY=60, SPEED=1.1, TEMP_MS=4*60*60*1000;
-const CONSENSUS_MIN=5; // Sensör tespitinin kesin engel sayılması için gereken minimum onay sayısı
+const CONSENSUS_MIN=5;
 const $=id=>document.getElementById(id);
 
 const isExpired=o=>o.temp && o.ts && (Date.now()-o.ts > TEMP_MS);
-// Otomatik sensör adayları (auto:true) en az 5 kişi onaylamadan rota cezasına dahil edilmez
 const isUnconfirmedAuto=o=>o.auto && ((o.ok||0) < CONSENSUS_MIN);
 const isDead=o=>isExpired(o) || isUnconfirmedAuto(o) || ((o.no||0)-(o.ok||0)>=2);
 const weight=o=>0.5+((o.ok||0)+1)/((o.ok||0)+(o.no||0)+2);
@@ -295,31 +294,55 @@ updateGps(true);
 
 const obsLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), poiLayer=L.layerGroup();
 
-async function loadAccessibleToilets(){
+// === OPENSTREETMAP ÜZERİNDEN ERİŞİLEBİLİR NOKTALAR (WC, ASANSÖR, PARK, ECZANE, HASTANE, ATM) ===
+let poiCount=0;
+async function loadAccessiblePoints(){
   const b=`(${PILOT.S},${PILOT.W},${PILOT.N},${PILOT.E})`;
   const q=`[out:json][timeout:25];(
     node["amenity"="toilets"]["wheelchair"~"^(yes|designated)$"]${b};
     way["amenity"="toilets"]["wheelchair"~"^(yes|designated)$"]${b};
     node["toilets:wheelchair"="yes"]${b};
     way["toilets:wheelchair"="yes"]${b};
+    node["highway"="elevator"]${b};
+    node["capacity:disabled"]${b};
+    way["capacity:disabled"]${b};
+    node["amenity"~"^(pharmacy|bank|atm|hospital|clinic)$"]["wheelchair"="yes"]${b};
+    way["amenity"~"^(pharmacy|bank|atm|hospital|clinic)$"]["wheelchair"="yes"]${b};
   );out center;`;
 
   try{
     const j=await overpass(q,25000);
+    poiLayer.clearLayers();
+    poiCount=0;
     (j.elements||[]).forEach(el=>{
       const lat=el.lat||(el.center&&el.center.lat);
       const lng=el.lon||(el.center&&el.center.lon);
       if(!lat||!lng)return;
       const t=el.tags||{};
-      const name=t.name||t["name:tr"]||(t.amenity==="toilets"?"Engelli Tuvaleti":"Erişilebilir WC Bulunan Tesis");
+      let ic="♿", title="Erişilebilir Nokta";
+
+      if(t.amenity==="toilets" || t["toilets:wheelchair"]==="yes"){
+        ic="🚻"; title=t.name||t["name:tr"]||"Engelli Tuvaleti";
+      }else if(t.highway==="elevator"){
+        ic="🛗"; title=t.name||t["name:tr"]||"Erişilebilir Asansör";
+      }else if(t["capacity:disabled"]){
+        ic="🅿️"; title=t.name||`Engelli Park Yeri (${t["capacity:disabled"]} araç)`;
+      }else if(t.amenity==="pharmacy"){
+        ic="💊"; title=t.name||"Erişilebilir Eczane";
+      }else if(t.amenity==="hospital"||t.amenity==="clinic"){
+        ic="🏥"; title=t.name||"Erişilebilir Sağlık Kurumu";
+      }else if(t.amenity==="bank"||t.amenity==="atm"){
+        ic="🏧"; title=t.name||"Erişilebilir Banka / ATM";
+      }
+
+      poiCount++;
       const fee=t.fee==="yes"?" · Ücretli":(t.fee==="no"?" · Ücretsiz":"");
       L.marker([lat,lng],{
-        icon:L.divIcon({className:"",html:'<div class="pin poi">🚻</div>',iconSize:[32,32],iconAnchor:[16,16]})
-      }).bindPopup(`<b>🚻 ${name}</b><br><small>Kaynak: OpenStreetMap${fee}</small>`).addTo(poiLayer);
+        icon:L.divIcon({className:"",html:`<div class="pin poi">${ic}</div>`,iconSize:[32,32],iconAnchor:[16,16]})
+      }).bindPopup(`<b>${ic} ${title}</b><br><small>Kaynak: OpenStreetMap${fee}</small>`).addTo(poiLayer);
     });
   }catch(e){}
 }
-loadAccessibleToilets();
 
 function drawObs(){
   obsLayer.clearLayers();
@@ -351,13 +374,13 @@ setInterval(syncCloud,30000);
 
 // === PASİF KALDIRIM KALİTESİ TOMOGRAFİSİ (5 KİŞİ DOĞRULAMALI İVMEÖLÇER) ===
 let imuOn=false, imuLastReport=0;
-const IMU_THRESHOLD=6.8; // m/s^2 yerçekimi arındırılmış ani sarsıntı/darbe eşiği
-const IMU_CLUSTER_M=12;  // 12 metre yarıçap içindeki sarsıntılar aynı noktada birleşir
+const IMU_THRESHOLD=6.8;
+const IMU_CLUSTER_M=12;
 const votedCells=JSON.parse(localStorage.getItem("imu_voted")||"{}");
 
 function canDeviceVoteCell(cellKey){
   const now=Date.now();
-  if(votedCells[cellKey] && now-votedCells[cellKey]<30*60*1000)return false; // Aynı cihaz 30 dk içinde tekrar oy veremez
+  if(votedCells[cellKey] && now-votedCells[cellKey]<30*60*1000)return false;
   votedCells[cellKey]=now;
   try{localStorage.setItem("imu_voted",JSON.stringify(votedCells))}catch(e){}
   return true;
@@ -365,10 +388,9 @@ function canDeviceVoteCell(cellKey){
 
 async function reportSensorBump(lat,lng,mag){
   if(!inPilot([lat,lng]))return;
-  const cellKey=`${lat.toFixed(4)}_${lng.toFixed(4)}`; // ~11m ızgara hücresi
+  const cellKey=`${lat.toFixed(4)}_${lng.toFixed(4)}`;
   if(!canDeviceVoteCell(cellKey))return;
 
-  // 12 metre yakında mevcut bir 'zemin' kaydı/adayı var mı kontrol et
   const existing=obs.find(o=>o.t==="zemin" && !isExpired(o) && map.distance([lat,lng],[o.lat,o.lng])<=IMU_CLUSTER_M);
   if(existing){
     await voteObs(existing,"ok");
@@ -387,11 +409,10 @@ async function reportSensorBump(lat,lng,mag){
 
 function handleDeviceMotion(e){
   if(!imuOn || !myPos)return;
-  const acc=e.acceleration; // Yerçekimsiz lineer ivme
+  const acc=e.acceleration;
   if(!acc || acc.x===null)return;
   const mag=Math.hypot(acc.x||0,acc.y||0,acc.z||0);
 
-  // Telefon düşmesi (>22 m/s^2) ile gerçek zemin sarsıntısı (6.8 - 22 m/s^2) ayrımı
   if(mag>=IMU_THRESHOLD && mag<=22 && Date.now()-imuLastReport>4000){
     imuLastReport=Date.now();
     reportSensorBump(myPos[0],myPos[1],mag);
@@ -631,7 +652,7 @@ $("tPoi").onclick=()=>{
   showPoi=!showPoi;
   if(showPoi){
     poiLayer.addTo(map);
-    openDrawer(`<h4>♿ Erişilebilir Noktalar Açık</h4><div style="font-size:.85rem">Haritada yeşil ikonlarla engelli tuvaleti, akülü sandalye şarj noktası ve rampalı girişler gösteriliyor.</div>`);
+    openDrawer(`<h4>♿ Erişilebilir Noktalar (${poiCount})</h4><div style="font-size:.85rem">Haritada yeşil ikonlarla OpenStreetMap üzerindeki engelli tuvaleti (🚻), asansör (🛗), engelli park yeri (🅿️), eczane/hastane (💊/🏥) ve ATM'ler (🏧) gösteriliyor.</div>`);
   }else{
     map.removeLayer(poiLayer);closeDrawer();
     $("pill").textContent="Erişilebilir noktalar gizlendi.";
@@ -843,6 +864,7 @@ async function preloadPilot(){
   }
 }
 preloadPilot();
+loadAccessiblePoints();
 
 async function osrm(points){
   const c=points.map(p=>p[1]+","+p[0]).join(";");
